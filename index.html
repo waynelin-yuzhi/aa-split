@@ -385,7 +385,8 @@
   /* 使用說明卡片 */
   .guide-list{display:flex; flex-direction:column; gap:9px; margin:4px 0 6px;}
   .gd-card{display:flex; align-items:flex-start; gap:11px; background:var(--panel2,#1b1f27); border:1px solid var(--line); border-radius:13px; padding:12px 13px;}
-  .gd-ic{font-size:22px; line-height:1.2;}
+  .gd-ic{width:24px; height:24px; flex:0 0 auto; color:var(--accent); margin-top:1px;}
+  .gd-ic svg{width:100%; height:100%; display:block;}
   .gd-tt{font-size:14.5px; font-weight:700;}
   .gd-dd{font-size:12.5px; color:var(--muted); margin-top:2px; line-height:1.55;}
   .gd-try{margin-top:7px; font-size:12.5px; color:var(--accent); font-weight:600; cursor:pointer; display:inline-block;}
@@ -2911,12 +2912,15 @@ function obFinish(openG){
   if(openG===true) openGuide();
 }
 
+// 收款卡（收款 & 結清）；獎牌（徽章）＝乾淨版、由 .gd-ic CSS 上色與定尺寸
+const CARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="6.5" y1="14.5" x2="10" y2="14.5"/></svg>`;
+const AWARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="5.5"/><path d="M9 13.5L8 21l4-2 4 2-1-7.5"/></svg>`;
 const GUIDE_ITEMS = [
-  {ic:'📝', t:'記一筆消費', d:'點 ＋ 新增：誰先付、分給誰、怎麼分（均分／按份數／指定金額）。', demo:'item'},
-  {ic:'🧮', t:'算最少轉帳', d:'一鍵算出誰要付給誰，自動湊成最少轉帳筆數。', demo:'result'},
-  {ic:'👥', t:'邀朋友一起記', d:'把邀請連結丟到 LINE 群組，大家各自記、系統幫你彙整。', demo:'item'},
-  {ic:'💳', t:'收款資訊 & 結清', d:'填收款帳號讓人一鍵複製；收到錢打勾，整本結清會慶祝一下。', demo:'result'},
-  {ic:'🏅', t:'徽章與成就', d:'記越多、揪越多朋友，解鎖元老／分帳達人／揪團王等徽章。', demo:'badge'}
+  {ic:ICONS.calc,     t:'記一筆消費', d:'點 ＋ 新增：誰先付、分給誰、怎麼分（均分／按份數／指定金額）。', demo:'item'},
+  {ic:ICONS.transfer, t:'算最少轉帳', d:'一鍵算出誰要付給誰，自動湊成最少轉帳筆數。', demo:'result'},
+  {ic:ICONS.invite,   t:'邀朋友一起記', d:'把邀請連結丟到 LINE 群組，大家各自記、系統幫你彙整。', demo:'item'},
+  {ic:CARD_SVG,       t:'收款資訊 & 結清', d:'填收款帳號讓人一鍵複製；收到錢打勾，整本結清會慶祝一下。', demo:'result'},
+  {ic:AWARD_SVG,      t:'徽章與成就', d:'記越多、揪越多朋友，解鎖元老／分帳達人／揪團王等徽章。', demo:'badge'}
 ];
 function openGuide(){
   const box=$("#guideList");
