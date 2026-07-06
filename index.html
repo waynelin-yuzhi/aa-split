@@ -373,15 +373,18 @@
   .hidden{display:none !important;}
   .spacer{height:8px;}
   /* 新手引導（黑幕聚光） */
-  .coach-ov{position:fixed; inset:0; z-index:9999;}
-  .coach-hole{position:fixed; border-radius:14px; box-shadow:0 0 0 9999px rgba(0,0,0,.74); outline:2px solid var(--accent); outline-offset:2px; transition:left .22s,top .22s,width .22s,height .22s; pointer-events:none;}
-  .coach-tip{position:fixed; background:#fff; color:#1a1d23; border-radius:16px; padding:15px 16px; max-width:520px; margin:0 auto; box-shadow:0 8px 30px rgba(0,0,0,.3);}
-  .coach-tip .ct-step{font-size:12px; color:#1c6e56; font-weight:600; margin-bottom:3px;}
-  .coach-tip .ct-title{font-size:17px; font-weight:700; margin-bottom:4px;}
-  .coach-tip .ct-desc{font-size:13.5px; color:#5f5e5a; line-height:1.65;}
-  .coach-tip .ct-row{display:flex; justify-content:space-between; align-items:center; margin-top:13px;}
-  .coach-tip .ct-skip,.coach-tip .ct-skip2{font-size:13px; color:#999; cursor:pointer; background:none; border:none;}
-  .coach-tip .ct-next{font-size:14px; font-weight:600; padding:8px 18px; background:#1c6e56; color:#fff; border:none; border-radius:10px; cursor:pointer;}
+  /* 起步三步 + 算分帳呼吸光 */
+  .ob-card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:11px 13px; margin-bottom:12px;}
+  .ob-head{display:flex; justify-content:space-between; align-items:center; font-size:12.5px; color:var(--muted); font-weight:700; margin-bottom:8px;}
+  .ob-x{cursor:pointer; color:var(--faint); padding:0 3px;}
+  .ob-step{display:flex; align-items:center; gap:9px; font-size:14px; padding:6px 2px; cursor:pointer;}
+  .ob-step.done{color:var(--muted); text-decoration:line-through; cursor:default;}
+  .ob-n{width:20px; height:20px; border-radius:50%; border:1.5px solid var(--line); color:var(--muted); font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;}
+  .ob-n.done{background:var(--accent); border-color:var(--accent); color:var(--on-accent,#0f1115);}
+  .ob-go{margin-left:auto; font-size:12.5px; color:var(--accent); font-weight:600;}
+  @keyframes calcPulse{0%,100%{box-shadow:0 0 0 0 rgba(125,211,168,.5);} 50%{box-shadow:0 0 0 9px rgba(125,211,168,0);}}
+  .calcbtn.pulse{animation:calcPulse 1.7s ease-out infinite;}
+  @media (prefers-reduced-motion: reduce){ .calcbtn.pulse{animation:none;} }
   /* 使用說明卡片 */
   .guide-list{display:flex; flex-direction:column; gap:9px; margin:4px 0 6px;}
   .gd-card{display:flex; align-items:flex-start; gap:11px; background:var(--panel2,#1b1f27); border:1px solid var(--line); border-radius:13px; padding:12px 13px;}
@@ -554,7 +557,6 @@
   <div class="modal-card">
     <div class="modal-head"><div><div class="pm-name">使用說明</div><div class="faint">每張可「看實際畫面」＝直接開範例帳本</div></div></div>
     <div class="guide-list" id="guideList"></div>
-    <button class="btn ghost block" onclick="closeGuide();enterDemo();startOnboarding(function(){exitDemo();renderList();})" style="margin-top:4px;">重看新手引導</button>
     <div class="spacer"></div>
     <button class="btn ghost block" onclick="closeGuide()">關閉</button>
   </div>
@@ -1195,10 +1197,13 @@ async function renderList(){
     $("#main").innerHTML = `
       <div class="empty">
         <img class="logo-mark" src="logo_icon.svg" alt="">
-        <div style="margin-top:10px;">還沒有任何帳本</div>
-        <div class="faint" style="margin-top:6px;">建立一本、或請朋友把邀請連結傳給你</div>
+        <div style="margin-top:12px; font-size:18px; font-weight:700; color:var(--ink);">朋友分帳，30 秒搞定</div>
+        <div class="faint" style="margin-top:7px; line-height:1.7;">記下誰付了什麼，自動算出誰要給誰、<br>而且轉帳筆數最少。</div>
         <div class="spacer"></div><div class="spacer"></div>
         <button class="btn" onclick="newGathering()">＋ 建立第一本帳本</button>
+        <div class="spacer"></div>
+        <button class="btn ghost" onclick="enterDemoFromWelcome()">先看看範例長怎樣 ›</button>
+        <div class="faint" style="margin-top:16px;">朋友有帳本？請他把邀請連結傳給你就能加入</div>
       </div>`;
     return;
   }
@@ -1225,7 +1230,17 @@ async function renderList(){
       </div>
     </div>` : '';
   const active = ordered.filter(g=>!g.settled), settled = ordered.filter(g=>g.settled);
-  $("#main").innerHTML = hero
+  // 起步三步：做完自動打勾、全完成（或手動關）就不再出現
+  const didCalc = !!localStorage.getItem('aa_did_calc');
+  const obTargetId = (active[0]||ordered[0]).id;
+  const obCard = (!localStorage.getItem('aa_hide_ob') && !(st.items>0 && didCalc)) ? `
+    <div class="ob-card">
+      <div class="ob-head"><span>新手上路・三步開始</span><span class="ob-x" onclick="hideObCard()">✕</span></div>
+      <div class="ob-step done">${OB_CHECK}建立帳本</div>
+      <div class="ob-step ${st.items>0?'done':''}" onclick="openGathering('${obTargetId}')">${st.items>0?OB_CHECK:'<span class="ob-n">2</span>'}記第一筆消費<span class="ob-go">${st.items>0?'':'去記 ›'}</span></div>
+      <div class="ob-step ${didCalc?'done':''}" onclick="openGathering('${obTargetId}')">${didCalc?OB_CHECK:'<span class="ob-n">3</span>'}算一次分帳<span class="ob-go">${didCalc?'':(st.items>0?'去算 ›':'')}</span></div>
+    </div>` : '';
+  $("#main").innerHTML = hero + obCard
     + `<div id="listWrap">`
       + (active.length ? active.map(g=>listRowHTML(g,false)).join("")
          : (settled.length ? `<div class="faint" style="text-align:center;padding:18px 8px;">進行中的都結清囉 🎉</div>` : ""))
@@ -1246,6 +1261,9 @@ const SPROUT_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" 
 const GIFT_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><rect x="3.5" y="8" width="17" height="4" rx="1"/><line x1="12" y1="8" x2="12" y2="21"/><path d="M18.5 12v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>`;
 const CHAT_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3v-3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"/><path d="M8 9.5h8"/><path d="M8 13h5"/></svg>`;
 const MEDAL_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="9" r="5.5"/><path d="M9 13.5L8 21l4-2 4 2-1-7.5"/></svg>`;
+// 起步三步：已完成打勾圈
+const OB_CHECK = `<span class="ob-n done"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
+function hideObCard(){ try{ localStorage.setItem('aa_hide_ob','1'); }catch(e){} const c=document.querySelector('.ob-card'); if(c) c.remove(); }
 function listRowHTML(g, settled){
   const lc = parseCover(g.cover);
   const coverStyle = lc ? ` style="background-image:linear-gradient(rgba(0,0,0,.12),rgba(0,0,0,.62)), url('${lc.url}'); background-size:cover; background-position:center, center ${lc.pos}%;"` : '';
@@ -1603,7 +1621,7 @@ function renderEdit(isNew){
       <button class="btn ghost block" onclick="startAddTransfer()" ${m.length<2?'disabled style="opacity:.45"':''}>＋ 記一筆轉帳</button>
     </div>
 
-    <button class="btn block calcbtn" onclick="goResult()" ${canCompute?'':'disabled style="opacity:.45"'}><span class="bico">${ICONS.calc}</span>算分帳 →</button>
+    <button class="btn block calcbtn${(canCompute && !localStorage.getItem('aa_did_calc'))?' pulse':''}" onclick="goResult()" ${canCompute?'':'disabled style="opacity:.45"'}><span class="bico">${ICONS.calc}</span>算分帳 →</button>
     <div class="spacer"></div>
     <div class="row">
       <button class="btn ghost" onclick="finishEdit()">✓ 完成</button>
@@ -2259,6 +2277,10 @@ function saveItem(){
   editDraftItem=null;
   persistCurrent();
   renderEdit(false);
+  if(isNew && !IS_DEMO && !localStorage.getItem('aa_first_item')){   // 全 App 第一筆：情境提示接「算分帳」
+    try{ localStorage.setItem('aa_first_item','1'); }catch(e){}
+    toast('🎉 記好第一筆！點「算分帳」看誰要付誰');
+  }
 }
 async function deleteItem(){
   if(!await uiConfirm(`確定刪除「${editDraftItem.name||"這筆"}」？`, {danger:true})) return;
@@ -2420,6 +2442,7 @@ let lastResult = null;
 function goResult(){
   persistCurrent();
   if((current.items||[]).length===0){ toast("先新增消費項目"); return; }
+  if(!IS_DEMO){ try{ localStorage.setItem('aa_did_calc','1'); }catch(e){} }   // 起步三步③完成、calcbtn 停止呼吸光
   renderResult();
 }
 function renderResult(){
@@ -2785,8 +2808,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.1.0';
+const APP_VERSION = 'v1.2.0';
 const CHANGELOG = [
+  { v:'v1.2.0', d:'2026/07/02', items:[
+    '新手上路全面改版：拿掉黑幕教學，改成歡迎頁、「三步開始」清單、做到哪提示到哪' ]},
   { v:'v1.1.0', d:'2026/06/23', items:[
     '首頁顯示「有多少人在用」',
     '公告頁（含更新紀錄）、回報問題、加入官方帳號按鈕' ]},
@@ -2847,70 +2872,6 @@ function demoGathering(){
 function enterDemo(){ IS_DEMO=true; if(!MY_UID){ MY_UID='dm-me'; MY_NAME='我'; } current=demoGathering(); try{renderAvatar();}catch(e){} renderEdit(false); }
 function exitDemo(){ IS_DEMO=false; current=null; }
 
-const ONBOARD_STEPS = [
-  { sel:'#main .fab', title:'① 記一筆消費', desc:'點右下角 ＋，輸入吃了什麼、誰先付的、要分給誰（可均分／按份數／指定金額）。', place:'above' },
-  { sel:'.btn.block.calcbtn', title:'② 一鍵算分帳', desc:'記完點「算分帳」，自動算出誰要付給誰，而且湊成最少轉帳筆數。', place:'above' },
-  { sel:'.quickbar', title:'③ 找朋友一起記', desc:'從「邀請」把連結丟到 LINE 群組，大家各記各的，系統幫你彙整。', place:'below' }
-];
-let _obIdx=0, _obFinish=null;
-function startOnboarding(onFinish){
-  _obFinish = onFinish || function(){}; _obIdx = 0;
-  let ov = document.getElementById('coachOv');
-  if(!ov){ ov=document.createElement('div'); ov.id='coachOv'; ov.className='coach-ov';
-    ov.innerHTML='<div class="coach-hole" id="coachHole"></div><div class="coach-tip" id="coachTip"></div>';
-    document.body.appendChild(ov); }
-  ov.style.display='block';
-  window.addEventListener('resize', obReposition);
-  obShow();
-}
-function obShow(){
-  const total = ONBOARD_STEPS.length;
-  if(_obIdx>=total) return obClosing();
-  const s = ONBOARD_STEPS[_obIdx], el = document.querySelector(s.sel);
-  if(!el){ _obIdx++; return obShow(); }
-  const tip=document.getElementById('coachTip');
-  tip.innerHTML = `<div class="ct-step">步驟 ${_obIdx+1} / ${total}</div>
-    <div class="ct-title">${esc(s.title)}</div><div class="ct-desc">${esc(s.desc)}</div>
-    <div class="ct-row"><button class="ct-skip" onclick="obFinish()">略過教學</button>
-      <button class="ct-next" onclick="obNext()">下一步</button></div>`;
-  el.scrollIntoView({block:'center', behavior:'auto'});   // 先把目標捲到畫面中央，聚光與說明才不會跑到視窗外
-  const myIdx=_obIdx;
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{ if(_obIdx===myIdx) obPlace(el); }));   // 連點下一步時，舊的不蓋掉新的
-}
-function obPlace(el){
-  const r = el.getBoundingClientRect(), pad=8;
-  const hole=document.getElementById('coachHole'), tip=document.getElementById('coachTip');
-  hole.style.cssText = `left:${r.left-pad}px;top:${r.top-pad}px;width:${r.width+pad*2}px;height:${r.height+pad*2}px;box-shadow:0 0 0 9999px rgba(0,0,0,.74);`;
-  positionTip(tip, r);
-}
-function positionTip(tip, r){
-  tip.style.left='50%'; tip.style.right='auto'; tip.style.transform='translateX(-50%)';
-  tip.style.width='min(520px, calc(100vw - 32px))';
-  const gap=14, vh=window.innerHeight, h=tip.offsetHeight||170;
-  let top;
-  if(r.bottom + gap + h <= vh - 12) top = r.bottom + gap;          // 放目標下方
-  else if(r.top - gap - h >= 12) top = r.top - gap - h;            // 放目標上方
-  else top = Math.max(12, vh - h - 12);                            // 都不夠就貼底、夾在畫面內
-  tip.style.top = top+'px'; tip.style.bottom='auto';
-}
-function obClosing(){
-  const hole=document.getElementById('coachHole'), tip=document.getElementById('coachTip');
-  hole.style.cssText='left:50%;top:50%;width:0;height:0;box-shadow:0 0 0 9999px rgba(0,0,0,.74);';
-  tip.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px, calc(100vw - 32px));background:#fff;color:#1a1d23;border-radius:16px;padding:18px 18px;';
-  tip.innerHTML=`<div class="ct-title">就這樣，開始算吧！</div>
-    <div class="ct-desc">記到一半隨時可以算；收到錢打勾就結清。想看更完整的功能，隨時到「個人設定 → 使用教學」。</div>
-    <div class="ct-row" style="justify-content:flex-end;gap:10px;">
-      <button class="ct-skip2" onclick="obFinish()">開始用</button>
-      <button class="ct-next" onclick="obFinish(true)">看完整教學 ›</button></div>`;
-}
-function obNext(){ _obIdx++; obShow(); }
-function obReposition(){ const ov=document.getElementById('coachOv'); if(ov && ov.style.display!=='none' && _obIdx<ONBOARD_STEPS.length) obShow(); }
-function obFinish(openG){
-  const ov=document.getElementById('coachOv'); if(ov) ov.style.display='none';
-  window.removeEventListener('resize', obReposition);
-  const cb=_obFinish; _obFinish=null; if(cb) cb();
-  if(openG===true) openGuide();
-}
 
 // 收款卡（收款 & 結清）；獎牌（徽章）＝乾淨版、由 .gd-ic CSS 上色與定尺寸
 const CARD_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="6.5" y1="14.5" x2="10" y2="14.5"/></svg>`;
@@ -2940,12 +2901,16 @@ function guideDemo(kind){
   if(kind==='result'){ try{ goResult(); }catch(e){ console.error(e); } }
   showDemoBar();
 }
-function showDemoBar(){
+function showDemoBar(from){
   if(document.getElementById('demoBar')) return;
   const b=document.createElement('div'); b.id='demoBar'; b.className='demo-bar';
-  b.innerHTML='<span>範例畫面 · 不會存檔</span><button onclick="openGuide()">返回說明 ›</button>';
+  b.innerHTML = from==='welcome'
+    ? '<span>範例帳本 · 可以隨便玩</span><button onclick="exitDemoToList()">開始建立我的 ›</button>'
+    : '<span>範例畫面 · 不會存檔</span><button onclick="openGuide()">返回說明 ›</button>';
   document.body.appendChild(b);
 }
+function enterDemoFromWelcome(){ enterDemo(); showDemoBar('welcome'); }   // 歡迎頁「先看範例」：真畫面隨便玩、不寫雲端
+function exitDemoToList(){ removeDemoBar(); exitDemo(); renderList(); }
 function removeDemoBar(){ const b=document.getElementById('demoBar'); if(b) b.remove(); }
 /* ======================================================================= */
 
@@ -2983,11 +2948,6 @@ async function boot(){
     if(go==='new'){ newGathering(); return; }
     if(go==='share'){ renderList(); setTimeout(()=>{ try{ shareApp(); }catch(e){} }, 350); return; }
     if(go==='list'){ renderList(); return; }
-  }
-  if(!localStorage.getItem('aa_onboarded') && !gid){   // 首次進來：先用範例帳本跑一次新手引導，結束再進自己的列表
-    enterDemo();
-    startOnboarding(function(){ exitDemo(); try{ localStorage.setItem('aa_onboarded','1'); }catch(e){} renderList(); });
-    return;
   }
   if(gid){
     $("#title").textContent = "載入中…";

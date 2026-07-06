@@ -36,7 +36,7 @@
 
 ## 範例帳本 / 引導 / 說明（維護注意）
 - `?demo=1` → `enterDemo()` 載入範例帳本、用真 `renderEdit/renderResult` 渲染（免登入）。`IS_DEMO` 守 `persistCurrent` / 結算 trio / `saveProfile` / 上傳（範例不寫雲端）。
-- **新手引導** `ONBOARD_STEPS` 用選擇器聚光：`#main .fab`(記一筆) / `.btn.block.calcbtn`(算分帳) / `.quickbar`(邀朋友)。**改這些控制項的 class/結構時，務必同步 `ONBOARD_STEPS`**。`obShow` 會 `scrollIntoView` 把目標捲到中央、`positionTip` 把說明框夾在 viewport 內。
+- **新手引導（v1.2.0 起、無黑幕教學）＝三層活引導**：(1) 歡迎頁＝空清單狀態（價值主張＋「建立第一本」＋「先看範例」`enterDemoFromWelcome`）；(2) 首頁「起步三步」卡 `.ob-card`（建帳本→記第一筆→算一次分帳；由 `_myStats.items` 與 localStorage `aa_did_calc` 推導、`aa_hide_ob` 可關、全完成自動消失）；(3) 情境提示＝第一筆存檔 toast（`aa_first_item`）＋ `calcbtn.pulse` 呼吸光（`aa_did_calc` 前）。範例帳本仍供教學（demo-bar 依來源 welcome/guide 顯示不同返回鍵）。
 - **使用說明** `GUIDE_ITEMS` → `#guideModal`，每張「看實際畫面」`guideDemo()` 跳範例真畫面。引導與說明共用範例帳本＝改一次兩邊同步、不怕截圖過期。
 - 圖片上傳用 `downscaleImage(file, maxW, targetKB, startQ)`（封面 1280/200KB、頭像 256/60KB；逼近目標大小：先降畫質再縮尺寸）。
 

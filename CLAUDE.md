@@ -15,7 +15,7 @@
 6. **單一 `index.html` 架構**，不要拆檔、不要引入框架/建置流程。
 7. **後端改動走 migration**：`supabase/migrations/<timestamp>_name.sql` → `supabase db push`。→ `03-backend.md`、`05-process.md`
 8. **使用者看得到的改動上線，就 bump `APP_VERSION` + 加一筆 `CHANGELOG`**（功能→中位數+1；修正/優化→末位+1）。→ `05-process.md`
-9. **動 UI 結構時**（`.fab` / `.btn.block.calcbtn` / `.quickbar` 等），同步檢查 `ONBOARD_STEPS` 的選擇器；範例帳本動作用 `IS_DEMO` 擋。→ `04-frontend-style.md`
+9. **範例帳本的寫入動作一律用 `IS_DEMO` 擋**（不寫雲端）；新手引導＝歡迎頁＋「起步三步」卡＋情境提示（無黑幕教學）。→ `04-frontend-style.md`
 10. **可逆/本地/讀取**直接做；**刪除/覆寫/批次/外部動作（發信、上傳、推送、付費）先確認**。
 11. 預覽驗證用 `?demo=1`（免登入跑真畫面）；推版後提醒**快取**（GitHub Pages + LINE in-app）。→ `05-process.md`
 
