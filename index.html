@@ -383,6 +383,21 @@
   .ob-n.done{background:var(--accent); border-color:var(--accent); color:var(--on-accent,#0f1115);}
   .ob-go{margin-left:auto; font-size:12.5px; color:var(--accent); font-weight:600;}
   .sortbtn{background:transparent; border:0; color:var(--accent); font-size:12px; font-weight:650; cursor:pointer; padding:0 2px;}
+  /* 支出統計 */
+  .st-chips{display:flex; gap:8px; align-items:center; margin-bottom:9px; flex-wrap:wrap;}
+  .st-nav{display:inline-flex; align-items:center; gap:7px; margin-left:auto; font-size:13.5px;}
+  .st-nav button{background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:8px; width:27px; height:27px; cursor:pointer; font-size:15px; line-height:1;}
+  .st-nav b{font-variant-numeric:tabular-nums;}
+  .st-total{font-size:14px; margin:6px 2px 10px; color:var(--muted);}
+  .st-total b{font-size:19px; color:var(--accent);}
+  .st-row{display:flex; gap:10px; align-items:center; padding:7px 0;}
+  .st-ic{width:22px; height:22px; flex:0 0 auto;}
+  .st-ic svg{width:100%; height:100%; display:block;}
+  .st-mid{flex:1; min-width:0;}
+  .st-top{display:flex; justify-content:space-between; font-size:13.5px; margin-bottom:4px;}
+  .st-pct{color:var(--faint); font-size:11.5px; margin-left:6px;}
+  .st-bar{height:7px; border-radius:4px; background:var(--panel2); overflow:hidden;}
+  .st-bar i{display:block; height:100%; border-radius:4px;}
   @keyframes calcPulse{0%,100%{box-shadow:0 0 0 0 rgba(125,211,168,.5);} 50%{box-shadow:0 0 0 9px rgba(125,211,168,0);}}
   .calcbtn.pulse{animation:calcPulse 1.7s ease-out infinite;}
   @media (prefers-reduced-motion: reduce){ .calcbtn.pulse{animation:none;} }
@@ -573,6 +588,20 @@
     </div>
     <div class="spacer"></div>
     <button class="btn ghost block" onclick="closeChangelog()">關閉</button>
+  </div>
+</div>
+
+<div id="statsModal" class="modal hidden" style="z-index:80;">
+  <div class="modal-card">
+    <div class="modal-head"><div><div class="pm-name">支出統計</div><div class="faint" id="stSub"></div></div></div>
+    <div class="st-chips" id="stScopeChips">
+      <span class="chip" data-st-scope="ledger" onclick="setStScope('ledger')">本帳本</span>
+      <span class="chip" data-st-scope="mine" onclick="setStScope('mine')">我的全部</span>
+    </div>
+    <div class="st-chips" id="stModeChips"></div>
+    <div id="statsBody"></div>
+    <div class="spacer"></div>
+    <button class="btn ghost block" onclick="closeStats()">關閉</button>
   </div>
 </div>
 
@@ -867,6 +896,7 @@ const Store = {
     _myStats = { gatherings: rows.length, items, total, friends: friends.size, settled, payfast };
     return out;
   },
+  async statRows(){ return await rpcRows("g_list", { p_access_token: ACCESS_TOKEN }); },   // 支出統計用：完整 rows（含 items/participants）
   async create(g){
     const row = await rpc("g_create", { p_access_token: ACCESS_TOKEN, p_title:g.title||null,
       p_event_date:g.date||null, p_currency:g.currency||"TWD", p_my_name: myName(), p_my_member_id: uid(), p_my_pic: MY_PIC||null });
@@ -948,7 +978,8 @@ const ICONS = {
   transfer: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13"/><path d="M14 5l3 3-3 3"/><path d="M20 16H7"/><path d="M10 13l-3 3 3 3"/></svg>`,
   copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M6 15H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1"/></svg>`,
   image: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l4.5-4 3.5 3 3-2.5L20 17"/></svg>`,
-  bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>`
+  bell: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>`,
+  stats: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V13"/><path d="M10 20V9"/><path d="M16 20V5"/><path d="M4 20h17"/></svg>`
 };
 
 // 品項分類：各類別一個專屬顏色 + 單色線條圖示；打品名自動猜、可手動改
@@ -1510,6 +1541,90 @@ async function regatherSame(){   // 再開一局：帶同一群成員（含 LINE
   toast('開好了！同一群人都帶進來了');
 }
 
+/* ---- 支出統計：本帳本（全額）／我的全部（只算我分攤的份），可全部/月/年 ---- */
+let _stScope='ledger', _stMode='all', _stCur='', _stRows=null;
+function openStats(){
+  if(!current || !(current.items||[]).length){ toast('先記一筆才有統計'); return; }
+  _stScope='ledger'; _stMode='all'; _stCur=''; _stRows=null;
+  $("#statsModal").classList.remove('hidden');
+  renderStats();
+}
+function closeStats(){ $("#statsModal").classList.add('hidden'); }
+function setStScope(s){ _stScope=s; renderStats(); }
+function setStMode(m){
+  _stMode=m; const now=new Date();
+  if(m==='month') _stCur = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+  else if(m==='year') _stCur = String(now.getFullYear());
+  else _stCur='';
+  renderStats();
+}
+function stepSt(d){
+  if(_stMode==='month'){ const p=_stCur.split('-'); const t=new Date(Number(p[0]), Number(p[1])-1+d, 1); _stCur=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}`; }
+  else if(_stMode==='year'){ _stCur=String(Number(_stCur)+d); }
+  renderStats();
+}
+function stMyShare(it, meId){   // 這筆裡「我」分攤多少（台幣）；與 computeSplit 同式
+  const sharers = it.sharerIds||[];
+  if(!meId || !sharers.includes(meId)) return 0;
+  const r = Number(it.rate)||1;
+  const mode = (it.split && it.split.mode) || 'equal';
+  if(mode==='amount') return (Number(it.split.values?.[meId])||0)*r;
+  const amt = itemBaseAmount(it);
+  if(mode==='shares'){ let tot=0; for(const s of sharers) tot += (Number(it.split.values?.[s])||1); return tot>0 ? amt*(Number(it.split.values?.[meId])||1)/tot : 0; }
+  return sharers.length ? amt/sharers.length : 0;
+}
+async function stEntries(){   // → [{cat, amt, ym}]；ym='' = 沒標日期；null = 此範圍不可用
+  if(_stScope==='ledger'){
+    return (current.items||[]).map(it=>({ cat: it.cat||guessCat(it.name), amt: itemBaseAmount(it), ym:(it.at||'').slice(0,7) })).filter(e=>e.amt>0);
+  }
+  if(IS_DEMO || !ACCESS_TOKEN) return null;
+  if(!_stRows) _stRows = await Store.statRows();
+  const out=[];
+  for(const g of _stRows){
+    const me = (g.participants||[]).find(p=>p.uid===MY_UID);
+    const meId = (me && me.id) || localStorage.getItem('aa_me_'+g.id);
+    if(!meId) continue;
+    for(const it of (g.items||[])){
+      const amt = stMyShare(it, meId);
+      if(amt>0) out.push({ cat: it.cat||guessCat(it.name), amt, ym:(it.at||'').slice(0,7) });
+    }
+  }
+  return out;
+}
+async function renderStats(){
+  document.querySelectorAll('#stScopeChips .chip').forEach(c=>c.classList.toggle('on', c.dataset.stScope===_stScope));
+  $("#stSub").textContent = _stScope==='ledger' ? '這本帳的全部支出' : '跨帳本、只算「我分攤的份」';
+  $("#stModeChips").innerHTML = `
+    <span class="chip ${_stMode==='all'?'on':''}" onclick="setStMode('all')">全部</span>
+    <span class="chip ${_stMode==='month'?'on':''}" onclick="setStMode('month')">月</span>
+    <span class="chip ${_stMode==='year'?'on':''}" onclick="setStMode('year')">年</span>
+    ${_stMode!=='all'?`<span class="st-nav"><button onclick="stepSt(-1)">‹</button><b>${_stMode==='month'?_stCur.replace('-','/'):_stCur}</b><button onclick="stepSt(1)">›</button></span>`:''}`;
+  const body=$("#statsBody");
+  body.innerHTML = `<div class="faint" style="padding:14px 2px;">統計中…</div>`;
+  let entries;
+  try{ entries = await stEntries(); }
+  catch(e){ console.error(e); body.innerHTML='<div class="faint" style="padding:12px 2px;">讀取失敗，請再試一次</div>'; return; }
+  if(entries===null){ body.innerHTML='<div class="faint" style="padding:12px 2px;">範例模式看不到跨帳本統計；登入後就有。</div>'; return; }
+  const byCat={}; let total=0, undated=0, count=0;
+  for(const e of entries){
+    if(_stMode!=='all'){
+      if(!e.ym){ undated++; continue; }
+      if(_stMode==='month' && e.ym!==_stCur) continue;
+      if(_stMode==='year' && e.ym.slice(0,4)!==_stCur) continue;
+    }
+    byCat[e.cat]=(byCat[e.cat]||0)+e.amt; total+=e.amt; count++;
+  }
+  if(!count){ body.innerHTML=`<div class="faint" style="padding:12px 2px;">這個期間沒有支出${undated?`（另有 ${undated} 筆沒標日期未計入）`:''}</div>`; return; }
+  const rows = Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,amt])=>{
+    const c=catOf(k), pct= total>0 ? amt/total*100 : 0;
+    return `<div class="st-row"><span class="st-ic" style="color:${c.color}">${c.icon}</span>
+      <div class="st-mid"><div class="st-top"><span>${c.label}</span><span class="num">${money(amt)}<span class="st-pct">${Math.round(pct)}%</span></span></div>
+      <div class="st-bar"><i style="width:${Math.max(pct,2)}%;background:${c.color}"></i></div></div></div>`;
+  }).join('');
+  body.innerHTML = `<div class="st-total">共 <b class="num">${money(total)}</b><span class="faint">・${count} 筆</span></div>` + rows
+    + (undated && _stMode!=='all' ? `<div class="faint" style="margin-top:8px;font-size:12px;">另有 ${undated} 筆沒標日期未計入</div>` : '');
+}
+
 /* 成員頭像名冊（帳本內臨場感）+ 點頭像看 profile */
 const AV_COLORS = ['#4a90d9','#e0813a','#e67ba8','#4f8f5a','#9b6fd4','#3aa6a6','#d9694a','#c79a3a'];
 function avColor(name){ const s=String(name||''); let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return AV_COLORS[h%AV_COLORS.length]; }
@@ -1637,6 +1752,7 @@ function renderEdit(isNew){
       <button class="qbtn" onclick="openMembers()"><span class="qi">${ICONS.members}</span>成員 ${m.length}</button>
       ${CLOUD && current.shareToken ? `<button class="qbtn" onclick="shareInvite()"><span class="qi">${ICONS.invite}</span>邀請</button>` : ''}
       <button class="qbtn ${canCompute?'':'dim'}" onclick="goResult()"><span class="qi">${ICONS.calc}</span>算分帳</button>
+      <button class="qbtn ${items.length?'':'dim'}" onclick="openStats()"><span class="qi">${ICONS.stats}</span>統計</button>
     </div>
 
     <div class="card">
@@ -2898,8 +3014,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v1.4.0';
 const CHANGELOG = [
+  { v:'v1.4.0', d:'2026/07/06', items:[
+    '支出統計：帳本內新按鈕，看各類型花了多少（本帳本／我的全部，可切全部・月・年）' ]},
   { v:'v1.3.0', d:'2026/07/06', items:[
     '催付款：未付的可一鍵提醒，多筆時可「提醒所有未付」',
     '整本結清跳慶祝卡，一鍵分享回群組',
