@@ -449,7 +449,7 @@
   <main id="main"></main>
 </div>
 <div id="toast" class="toast"></div>
-<div id="syncbar" class="syncbar" onclick="applySync()">🔄 有人更新了，點此同步</div>
+<div id="syncbar" class="syncbar" onclick="applySync()"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;margin-right:4px"><path d="M20 11a8 8 0 0 0-14.9-3"/><path d="M5 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3"/><path d="M19 20v-4h-4"/></svg>有人更新了，點此同步</div>
 <div id="profileModal" class="modal hidden">
   <div class="modal-card">
     <div class="modal-head">
@@ -582,7 +582,7 @@
     <div class="pm-name" style="margin-top:8px; font-size:19px;">全部結清，收工！</div>
     <div id="cbSummary" class="faint" style="margin-top:8px; line-height:1.75;"></div>
     <div class="spacer"></div><div class="spacer"></div>
-    <button class="btn block" onclick="shareSettled()">分享到群組，謝謝大家 🎉</button>
+    <button class="btn block" onclick="shareSettled()">分享到群組，謝謝大家</button>
     <div class="spacer"></div>
     <button class="btn ghost block" onclick="closeCelebrate()">關閉</button>
   </div>
@@ -1274,6 +1274,7 @@ const SPROUT_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" 
 const GIFT_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><rect x="3.5" y="8" width="17" height="4" rx="1"/><line x1="12" y1="8" x2="12" y2="21"/><path d="M18.5 12v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5C11 3 12 8 12 8s1-5 4.5-5a2.5 2.5 0 0 1 0 5"/></svg>`;
 const CHAT_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><path d="M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-5l-5 3v-3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z"/><path d="M8 9.5h8"/><path d="M8 13h5"/></svg>`;
 const MEDAL_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px"><circle cx="12" cy="9" r="5.5"/><path d="M9 13.5L8 21l4-2 4 2-1-7.5"/></svg>`;
+const BELL_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;margin-right:3px"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>`;
 // 起步三步：已完成打勾圈
 const OB_CHECK = `<span class="ob-n done"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
 function hideObCard(){ try{ localStorage.setItem('aa_hide_ob','1'); }catch(e){} const c=document.querySelector('.ob-card'); if(c) c.remove(); }
@@ -2547,11 +2548,11 @@ function renderResult(){
         // 子行：未付→收款帳號；已付待確認→等對方確認 + 提醒/（付款人可）改未付
         let sub = '';
         if(!st.paid){
-          const remindPayBtn = (!lock && MY_UID && !iAmPayer) ? `<button class="remindbtn" onclick="remindPayment('${t.from}','${t.to}',${t.amount})">🔔 提醒付款</button>` : '';
+          const remindPayBtn = (!lock && MY_UID && !iAmPayer) ? `<button class="remindbtn" onclick="remindPayment('${t.from}','${t.to}',${t.amount})">${BELL_SVG}提醒付款</button>` : '';
           const payTxt = pay ? `↳ 轉給 ${esc(r.nameOf[t.to])}：<span class="num">${esc(pay)}</span>` : '';
           if(payTxt || remindPayBtn) sub = `<div class="payinfo">${payTxt}${remindPayBtn}</div>`;
         }
-        else if(st.paid && !st.confirmed) sub = `<div class="payinfo">⏳ 已標記付款，等 ${esc(r.nameOf[t.to])} 確認收到<button class="remindbtn" onclick="remindReceipt('${t.from}','${t.to}',${t.amount})">🔔 提醒對方</button>${canMarkPaid?`<button class="undobtn" onclick="toggleSettle('${t.from}','${t.to}')">改未付</button>`:''}</div>`;
+        else if(st.paid && !st.confirmed) sub = `<div class="payinfo">⏳ 已標記付款，等 ${esc(r.nameOf[t.to])} 確認收到<button class="remindbtn" onclick="remindReceipt('${t.from}','${t.to}',${t.amount})">${BELL_SVG}提醒對方</button>${canMarkPaid?`<button class="undobtn" onclick="toggleSettle('${t.from}','${t.to}')">改未付</button>`:''}</div>`;
         return `<div class="transfer ${stateCls}">
         <span class="from">${esc(r.nameOf[t.from])}</span>
         <span class="arr">→</span>
@@ -2561,7 +2562,7 @@ function renderResult(){
       </div>${sub}`;
       }).join("") +
       (r.transfers.length>0?`<div class="settle-prog">結清進度 ${confirmedCount}/${r.transfers.length}${pendingCount?`・${pendingCount} 筆待對方確認`:''}${confirmedCount===r.transfers.length?' ✅ 全部確認收款！':''}</div>`:'') +
-      ((!lock && unpaidCount>=2)?`<button class="btn ghost block" style="margin-top:8px;" onclick="remindAllUnpaid()">🔔 提醒所有未付（${unpaidCount} 筆）</button>`:'');
+      ((!lock && unpaidCount>=2)?`<button class="btn ghost block" style="margin-top:8px;" onclick="remindAllUnpaid()">${BELL_SVG}提醒所有未付（${unpaidCount} 筆）</button>`:'');
 
   const verify = r.allOk
     ? `<div class="verify">✓ 六道驗算全部通過</div>`
