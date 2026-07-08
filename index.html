@@ -393,6 +393,7 @@
   .st-row{display:flex; gap:10px; align-items:center; padding:7px 0;}
   .st-ic{width:22px; height:22px; flex:0 0 auto;}
   .st-ic svg{width:100%; height:100%; display:block;}
+  .st-dot{width:12px; height:12px; border-radius:50%; flex:0 0 auto; margin:0 5px;}
   .st-mid{flex:1; min-width:0;}
   .st-top{display:flex; justify-content:space-between; font-size:13.5px; margin-bottom:4px;}
   .st-pct{color:var(--faint); font-size:11.5px; margin-left:6px;}
@@ -599,6 +600,7 @@
       <span class="chip" data-st-scope="mine" onclick="setStScope('mine')">我的全部</span>
     </div>
     <div class="st-chips" id="stModeChips"></div>
+    <div class="st-chips" id="stDimChips"></div>
     <div id="statsBody"></div>
     <div class="spacer"></div>
     <button class="btn ghost block" onclick="closeStats()">關閉</button>
@@ -1542,10 +1544,13 @@ async function regatherSame(){   // 再開一局：帶同一群成員（含 LINE
 }
 
 /* ---- 支出統計：本帳本（全額）／我的全部（只算我分攤的份），可全部/月/年 ---- */
-let _stScope='ledger', _stMode='all', _stCur='', _stRows=null;
+let _stScope='ledger', _stMode='all', _stCur='', _stRows=null, _stDim='cat';
+const ST_DIMS = { ledger:[['cat','分類'],['member','成員分攤'],['payer','誰先付'],['time','走勢']],
+                  mine:[['cat','分類'],['ledger','帳本'],['time','走勢']] };
+function setStDim(d){ _stDim=d; renderStats(); }
 function openStats(){
   if(!current || !(current.items||[]).length){ toast('先記一筆才有統計'); return; }
-  _stScope='ledger'; _stMode='all'; _stCur=''; _stRows=null;
+  _stScope='ledger'; _stMode='all'; _stCur=''; _stRows=null; _stDim='cat';
   $("#statsModal").classList.remove('hidden');
   renderStats();
 }
@@ -1573,9 +1578,9 @@ function stMyShare(it, meId){   // 這筆裡「我」分攤多少（台幣）；
   if(mode==='shares'){ let tot=0; for(const s of sharers) tot += (Number(it.split.values?.[s])||1); return tot>0 ? amt*(Number(it.split.values?.[meId])||1)/tot : 0; }
   return sharers.length ? amt/sharers.length : 0;
 }
-async function stEntries(){   // → [{cat, amt, ym}]；ym='' = 沒標日期；null = 此範圍不可用
+async function stRaw(){   // → [{it, ym, meId?, gid?, gTitle?}]；ym='' = 沒標日期；null = 此範圍不可用
   if(_stScope==='ledger'){
-    return (current.items||[]).map(it=>({ cat: it.cat||guessCat(it.name), amt: itemBaseAmount(it), ym:(it.at||'').slice(0,7) })).filter(e=>e.amt>0);
+    return (current.items||[]).map(it=>({ it, ym:(it.at||'').slice(0,7) }));
   }
   if(IS_DEMO || !ACCESS_TOKEN) return null;
   if(!_stRows) _stRows = await Store.statRows();
@@ -1584,10 +1589,7 @@ async function stEntries(){   // → [{cat, amt, ym}]；ym='' = 沒標日期；n
     const me = (g.participants||[]).find(p=>p.uid===MY_UID);
     const meId = (me && me.id) || localStorage.getItem('aa_me_'+g.id);
     if(!meId) continue;
-    for(const it of (g.items||[])){
-      const amt = stMyShare(it, meId);
-      if(amt>0) out.push({ cat: it.cat||guessCat(it.name), amt, ym:(it.at||'').slice(0,7) });
-    }
+    for(const it of (g.items||[])) out.push({ it, ym:(it.at||'').slice(0,7), meId, gid:g.id, gTitle:g.title||'未命名帳本' });
   }
   return out;
 }
@@ -1599,27 +1601,49 @@ async function renderStats(){
     <span class="chip ${_stMode==='month'?'on':''}" onclick="setStMode('month')">月</span>
     <span class="chip ${_stMode==='year'?'on':''}" onclick="setStMode('year')">年</span>
     ${_stMode!=='all'?`<span class="st-nav"><button onclick="stepSt(-1)">‹</button><b>${_stMode==='month'?_stCur.replace('-','/'):_stCur}</b><button onclick="stepSt(1)">›</button></span>`:''}`;
+  const dims = ST_DIMS[_stScope];
+  if(!dims.some(d=>d[0]===_stDim)) _stDim='cat';
+  $("#stDimChips").innerHTML = dims.map(d=>`<span class="chip ${_stDim===d[0]?'on':''}" onclick="setStDim('${d[0]}')">${d[1]}</span>`).join('');
   const body=$("#statsBody");
   body.innerHTML = `<div class="faint" style="padding:14px 2px;">統計中…</div>`;
-  let entries;
-  try{ entries = await stEntries(); }
+  let raw;
+  try{ raw = await stRaw(); }
   catch(e){ console.error(e); body.innerHTML='<div class="faint" style="padding:12px 2px;">讀取失敗，請再試一次</div>'; return; }
-  if(entries===null){ body.innerHTML='<div class="faint" style="padding:12px 2px;">範例模式看不到跨帳本統計；登入後就有。</div>'; return; }
-  const byCat={}; let total=0, undated=0, count=0;
-  for(const e of entries){
-    if(_stMode!=='all'){
-      if(!e.ym){ undated++; continue; }
-      if(_stMode==='month' && e.ym!==_stCur) continue;
-      if(_stMode==='year' && e.ym.slice(0,4)!==_stCur) continue;
+  if(raw===null){ body.innerHTML='<div class="faint" style="padding:12px 2px;">範例模式看不到跨帳本統計；登入後就有。</div>'; return; }
+  // 期間過濾（沒標日期：月/年視圖排除並註記；走勢的「全部」歸「未標日期」桶）
+  let undated=0;
+  const inPeriod = raw.filter(e=>{
+    if(_stMode==='all') return true;
+    if(!e.ym){ undated++; return false; }
+    if(_stMode==='month') return e.ym===_stCur;
+    return e.ym.slice(0,4)===_stCur;
+  });
+  // 依「重點」彙總：agg[key] = {label, color, icon, amt}
+  const agg={}; let total=0, count=0;
+  const nameOf = id => { const m=(current.members||[]).find(x=>x.id===id); return m ? m.name : '?'; };
+  const add=(key,label,color,icon,amt)=>{ if(!(amt>0)) return; const a=(agg[key]=agg[key]||{label,color,icon,amt:0}); a.amt+=amt; total+=amt; };
+  for(const e of inPeriod){
+    const full = _stScope==='ledger' ? itemBaseAmount(e.it) : stMyShare(e.it, e.meId);
+    if(_stDim!=='member' && !(full>0)) continue;
+    count++;
+    if(_stDim==='cat'){ const c=catOf(e.it.cat||guessCat(e.it.name)); add(c.k, c.label, c.color, c.icon, full); }
+    else if(_stDim==='member'){ let any=false; for(const s of (e.it.sharerIds||[])){ const sh=stMyShare(e.it,s); if(sh>0){ any=true; const n=nameOf(s); add(s, n, avColor(n), null, sh); } } if(!any) count--; }
+    else if(_stDim==='payer'){ const n=nameOf(e.it.payerId); add(e.it.payerId||'?', n, avColor(n), null, full); }
+    else if(_stDim==='ledger'){ add(e.gid, e.gTitle, avColor(e.gTitle), null, full); }
+    else if(_stDim==='time'){
+      if(_stScope==='ledger'){ const d=(e.it.at||'').slice(0,10); add(d||'~', d?`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`:'未標日期', 'var(--accent)', null, full); }
+      else { add(e.ym||'~', e.ym?e.ym.replace('-','/'):'未標日期', 'var(--accent)', null, full); }
     }
-    byCat[e.cat]=(byCat[e.cat]||0)+e.amt; total+=e.amt; count++;
   }
-  if(!count){ body.innerHTML=`<div class="faint" style="padding:12px 2px;">這個期間沒有支出${undated?`（另有 ${undated} 筆沒標日期未計入）`:''}</div>`; return; }
-  const rows = Object.entries(byCat).sort((a,b)=>b[1]-a[1]).map(([k,amt])=>{
-    const c=catOf(k), pct= total>0 ? amt/total*100 : 0;
-    return `<div class="st-row"><span class="st-ic" style="color:${c.color}">${c.icon}</span>
-      <div class="st-mid"><div class="st-top"><span>${c.label}</span><span class="num">${money(amt)}<span class="st-pct">${Math.round(pct)}%</span></span></div>
-      <div class="st-bar"><i style="width:${Math.max(pct,2)}%;background:${c.color}"></i></div></div></div>`;
+  const keys = Object.keys(agg);
+  if(!keys.length){ body.innerHTML=`<div class="faint" style="padding:12px 2px;">這個期間沒有支出${undated?`（另有 ${undated} 筆沒標日期未計入）`:''}</div>`; return; }
+  const sorted = _stDim==='time' ? keys.sort() : keys.sort((a,b)=>agg[b].amt-agg[a].amt);
+  const rows = sorted.map(k=>{
+    const a=agg[k], pct= total>0 ? a.amt/total*100 : 0;
+    const ic = a.icon ? `<span class="st-ic" style="color:${a.color}">${a.icon}</span>` : `<span class="st-dot" style="background:${a.color}"></span>`;
+    return `<div class="st-row">${ic}
+      <div class="st-mid"><div class="st-top"><span>${esc(a.label)}</span><span class="num">${money(a.amt)}<span class="st-pct">${Math.round(pct)}%</span></span></div>
+      <div class="st-bar"><i style="width:${Math.max(pct,2)}%;background:${a.color}"></i></div></div></div>`;
   }).join('');
   body.innerHTML = `<div class="st-total">共 <b class="num">${money(total)}</b><span class="faint">・${count} 筆</span></div>` + rows
     + (undated && _stMode!=='all' ? `<div class="faint" style="margin-top:8px;font-size:12px;">另有 ${undated} 筆沒標日期未計入</div>` : '');
@@ -3014,8 +3038,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.4.0';
+const APP_VERSION = 'v1.5.0';
 const CHANGELOG = [
+  { v:'v1.5.0', d:'2026/07/06', items:[
+    '統計可切換重點：分類／成員分攤／誰先付／走勢（我的全部另有「按帳本」）' ]},
   { v:'v1.4.0', d:'2026/07/06', items:[
     '支出統計：帳本內新按鈕，看各類型花了多少（本帳本／我的全部，可切全部・月・年）' ]},
   { v:'v1.3.0', d:'2026/07/06', items:[
