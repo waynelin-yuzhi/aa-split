@@ -620,11 +620,10 @@
 <div id="celebrateModal" class="modal hidden" style="z-index:85;">
   <div class="modal-card" style="text-align:center;">
     <div style="font-size:46px; line-height:1.1;">🎉</div>
-    <div class="pm-name" style="margin-top:8px; font-size:19px;">全部結清，收工！</div>
+    <div class="pm-name" id="cbTitle" style="margin-top:8px; font-size:19px;"></div>
     <div id="cbSummary" class="faint" style="margin-top:8px; line-height:1.75;"></div>
     <div class="spacer"></div><div class="spacer"></div>
-    <button class="btn block" onclick="shareSettled()">分享到群組，謝謝大家</button>
-    <div class="spacer"></div>
+    <div id="cbActs"></div>
     <button class="btn ghost block" onclick="closeCelebrate()">關閉</button>
   </div>
 </div>
@@ -874,14 +873,7 @@ async function rpcRows(name, args){
 
 // 一本帳是否「結清」：有實際消費，且最少轉帳全部已確認（或打平、不用轉）
 function rowSettled(r){
-  const items = r.items||[], adjustments = r.adjustments||[];
-  if(!(grandTotal(items, adjustments) > 0)) return false;
-  const members = (r.participants||r.members||[]).map(p=>({id:p.id, name:p.name}));   // DB row 用 participants、前端物件用 members，兩種都認
-  const rec = r.transfers||[];
-  const res = computeSplit(members, items, adjustments, rec);
-  if(res.transfers.length === 0) return rec.length > 0;   // 「喬平」＝有實際轉帳紀錄才算結清；單人/自然打平＝無需結算、不標已結清
-  const sm = normSettle(r.settlements);
-  return res.transfers.every(t => { const s = sm[t.from+">"+t.to]; return !!(s && s.confirmed); });
+  return r.status === 'settled';   // v1.7.0 起：結清＝使用者明確按「結清這本帳」的狀態，不再由系統推導（預覽算分帳零副作用）
 }
 
 // 身分制：所有操作帶 ACCESS_TOKEN，後端用它驗證 LINE 身分
@@ -1528,7 +1520,7 @@ async function openGathering(id){
   _locked = rowSettled(current);   // 已結清→先進唯讀結果頁，要按「重新開啟」才編輯
   if(_locked) renderResult(); else renderEdit(false);
 }
-function reopenForEdit(){ _locked = false; renderEdit(false); toast("已重新開啟，可以編輯了"); }
+function reopenForEdit(){ _locked = false; if(current && current.status==='settled'){ current.status='open'; persistCurrent(); } renderEdit(false); toast("已重新開啟，回到進行中"); }
 async function regatherSame(){   // 再開一局：帶同一群成員（含 LINE 綁定/頭像/收款資訊）開新帳本
   if(IS_DEMO) return toast('範例帳本：僅供瀏覽教學');
   const src = current; if(!src) return;
@@ -2729,6 +2721,10 @@ function renderResult(){
       }).join("") +
       (r.transfers.length>0?`<div class="settle-prog">結清進度 ${confirmedCount}/${r.transfers.length}${pendingCount?`・${pendingCount} 筆待對方確認`:''}${confirmedCount===r.transfers.length?' ✅ 全部確認收款！':''}</div>`:'') +
       ((!lock && unpaidCount>=2)?`<button class="btn ghost block" style="margin-top:8px;" onclick="remindAllUnpaid()">${BELL_SVG}提醒所有未付（${unpaidCount} 筆）</button>`:'');
+  // 結清＝明確動作：全部確認到位（或打平/喬平）且尚未結清時，出現「結清這本帳」
+  const canSettleNow = !lock && current.status!=='settled' && grandTotal(current.items, current.adjustments)>0
+    && (r.transfers.length===0 || confirmedCount===r.transfers.length);
+  const settleBtn = canSettleNow ? `<button class="btn block" style="margin-top:10px;" onclick="markSettled()">✓ 結清這本帳</button>` : '';
 
   const verify = r.allOk
     ? `<div class="verify">✓ 六道驗算全部通過</div>`
@@ -2765,6 +2761,7 @@ function renderResult(){
       <div class="rc-block">
         <div class="h">${(current.transfers&&current.transfers.length)?'還要喬（最少轉帳）':'最少轉帳'} ${r.transfers.length>0?`（${r.transfers.length} 筆）`:''}</div>
         ${transferRows}
+        ${settleBtn}
       </div>
       ${verify}
     </div>
@@ -2846,12 +2843,26 @@ function maybeMarkFastPay(){
   const cl = clearedDebtorUids();
   if(cl.length){ current.fastPayUid = cl[0]; if(CLOUD && ACCESS_TOKEN) Store.setFastpay(current.id, cl[0]).catch(e=>console.error(e)); }
 }
-function celebrateSettled(){   // 整本結清的瞬間：慶祝 + 邀請分享回群組（取代舊 toast）
+function celebrateSettled(){   // 兩段式：條件到位＝先「問」要不要結清（明確動作）；已結清＝慶祝＋分享
   const r = lastResult; if(!r || !current) return;
+  const done = current.status==='settled';
+  $("#cbTitle").textContent = done ? '全部結清，收工！' : '都確認到位了，收工？';
   $("#cbSummary").innerHTML = `「${esc(current.title||'未命名帳本')}」<br>${current.members.length} 人 ・ 總額 <b class="num" style="color:var(--accent)">${money(r.total)}</b>${r.transfers.length?` ・ ${r.transfers.length} 筆轉帳全部到位`:''}`;
+  $("#cbActs").innerHTML = done
+    ? `<button class="btn block" onclick="shareSettled()">分享到群組，謝謝大家</button><div class="spacer"></div>`
+    : `<button class="btn block" onclick="markSettled()">✓ 結清這本帳</button><div class="spacer"></div>`;
   $("#celebrateModal").classList.remove('hidden');
 }
 function closeCelebrate(){ $("#celebrateModal").classList.add('hidden'); }
+function markSettled(){   // 結清＝明確動作：按了才設狀態（掛✓、進收合區、鎖唯讀）
+  if(IS_DEMO) return toast('範例帳本：僅供瀏覽教學');
+  if(!current) return;
+  current.status = 'settled';
+  persistCurrent();
+  _locked = true;
+  if(view==='result') renderResult();
+  celebrateSettled();   // 轉為慶祝＋分享狀態
+}
 function shareSettled(){
   const link = current.slug ? `https://liff.line.me/${LIFF_ID}?g=${current.slug}` : "";
   const total = lastResult ? money(lastResult.total) : "";
@@ -3064,8 +3075,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.6.1';
+const APP_VERSION = 'v1.7.0';
 const CHANGELOG = [
+  { v:'v1.7.0', d:'2026/07/06', items:[
+    '結清改成明確動作：條件到位會出現「✓ 結清這本帳」，按了才算（純預覽算分帳零副作用）' ]},
   { v:'v1.6.1', d:'2026/07/06', items:[
     '修正：單人帳本、或大家剛好打平（沒有轉帳紀錄）的帳本，不再被誤標「已結清」' ]},
   { v:'v1.6.0', d:'2026/07/06', items:[

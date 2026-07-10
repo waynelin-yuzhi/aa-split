@@ -29,5 +29,9 @@
 - `itemBaseAmount = effectiveItemAmount × (rate||1)`；computeSplit 內每筆乘 `r`，owe/paid 同乘、守恆不變。
 - 匯率抓 `open.er-api.com`（失敗讓使用者手填）。**可選非台幣結算幣＝尚未做。**
 
-## 結清判定
-`rowSettled(r)`＝`grandTotal>0` 且（`computeSplit` 的最少轉帳全部 `confirmed`；或剩 0 筆**且有實際轉帳紀錄**＝「喬平」）。**單人帳本、自然打平（無轉帳紀錄）、帳目指到失效成員＝「無需結算」，不算已結清**（v1.6.1 修正：舊規則把 0 筆要轉一律當結清，會誤鎖單人/打平帳本）。`isCurrentSettled` 同規則。用於首頁分區、成就計數、收尾高手徽章、以及「已結清唯讀」。
+## 結清判定（v1.7.0 起＝明確動作）
+**結清＝使用者按「✓ 結清這本帳」設下的狀態（`gatherings.status='settled'`），系統絕不推導**——純預覽「算分帳」零副作用（v1.6.x 曾兩度因推導誤判：資料形狀、0 筆要轉捷徑）。
+- `rowSettled(r)` ⇔ `r.status==='settled'`（DB row 與前端物件皆有 status；rowToGathering 已映射、g_save 帶 p_status）。
+- **按鈕出現條件**（結果頁 + 最後一筆確認時的慶祝卡提問）：`grandTotal>0` 且（最少轉帳全部 confirmed 或剩 0 筆）且尚未結清且非唯讀。打平/單人也**可以**手動結清（但不會被自動標）。
+- 「重新開啟編輯」把 status 退回 `open` 並存檔。`isCurrentSettled` 僅作為「該不該跳提問」的到位檢查。
+- 用於首頁分區、成就計數、收尾高手徽章、「已結清唯讀」。
