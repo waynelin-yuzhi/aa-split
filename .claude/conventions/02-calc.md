@@ -30,4 +30,4 @@
 - 匯率抓 `open.er-api.com`（失敗讓使用者手填）。**可選非台幣結算幣＝尚未做。**
 
 ## 結清判定
-`rowSettled(r)`＝`grandTotal>0` 且 `computeSplit` 的最少轉帳全部 `confirmed`（或打平／已喬平 transfers.length===0）。用於首頁分區、成就計數、收尾高手徽章、以及「已結清唯讀」。
+`rowSettled(r)`＝`grandTotal>0` 且（`computeSplit` 的最少轉帳全部 `confirmed`；或剩 0 筆**且有實際轉帳紀錄**＝「喬平」）。**單人帳本、自然打平（無轉帳紀錄）、帳目指到失效成員＝「無需結算」，不算已結清**（v1.6.1 修正：舊規則把 0 筆要轉一律當結清，會誤鎖單人/打平帳本）。`isCurrentSettled` 同規則。用於首頁分區、成就計數、收尾高手徽章、以及「已結清唯讀」。

@@ -877,8 +877,9 @@ function rowSettled(r){
   const items = r.items||[], adjustments = r.adjustments||[];
   if(!(grandTotal(items, adjustments) > 0)) return false;
   const members = (r.participants||r.members||[]).map(p=>({id:p.id, name:p.name}));   // DB row 用 participants、前端物件用 members，兩種都認
-  const res = computeSplit(members, items, adjustments, r.transfers||[]);
-  if(res.transfers.length === 0) return true;   // 打平/已喬平
+  const rec = r.transfers||[];
+  const res = computeSplit(members, items, adjustments, rec);
+  if(res.transfers.length === 0) return rec.length > 0;   // 「喬平」＝有實際轉帳紀錄才算結清；單人/自然打平＝無需結算、不標已結清
   const sm = normSettle(r.settlements);
   return res.transfers.every(t => { const s = sm[t.from+">"+t.to]; return !!(s && s.confirmed); });
 }
@@ -2823,7 +2824,7 @@ function _settleErr(e){ const m=String((e&&e.message)||''); if(m.includes('not a
 function isCurrentSettled(){
   if(!lastResult || !current) return false;
   const trs = lastResult.transfers||[];
-  if(trs.length===0) return grandTotal(current.items, current.adjustments) > 0;
+  if(trs.length===0) return grandTotal(current.items, current.adjustments) > 0 && (current.transfers||[]).length > 0;   // 與 rowSettled 同規則：喬平才算
   const sm = normSettle(current.settlements);
   return trs.every(t=>{ const s=sm[t.from+">"+t.to]; return !!(s && s.confirmed); });
 }
@@ -3063,8 +3064,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.6.0';
+const APP_VERSION = 'v1.6.1';
 const CHANGELOG = [
+  { v:'v1.6.1', d:'2026/07/06', items:[
+    '修正：單人帳本、或大家剛好打平（沒有轉帳紀錄）的帳本，不再被誤標「已結清」' ]},
   { v:'v1.6.0', d:'2026/07/06', items:[
     '統計改版：加入圓餅圖（中心顯示總額）、切換介面更簡潔' ]},
   { v:'v1.5.0', d:'2026/07/06', items:[
