@@ -696,7 +696,8 @@ const CURRENCIES = [
   {code:'EUR', sym:'€',   label:'歐元'}, {code:'CNY', sym:'CN¥', label:'人民幣'},
   {code:'HKD', sym:'HK$', label:'港幣'}, {code:'THB', sym:'฿',   label:'泰銖'},
   {code:'SGD', sym:'S$',  label:'新幣'}, {code:'GBP', sym:'£',   label:'英鎊'},
-  {code:'VND', sym:'₫',   label:'越南盾'},{code:'MYR', sym:'RM',  label:'馬幣'}
+  {code:'VND', sym:'₫',   label:'越南盾'},{code:'MYR', sym:'RM',  label:'馬幣'},
+  {code:'PLN', sym:'zł',  label:'波蘭幣'},{code:'CZK', sym:'Kč',  label:'捷克幣'}
 ];
 const curSym = code => { const c = CURRENCIES.find(x=>x.code===code); return c?c.sym:(code||'$'); };
 const _rateCache = {};
@@ -3075,8 +3076,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.7.0';
+const APP_VERSION = 'v1.7.1';
 const CHANGELOG = [
+  { v:'v1.7.1', d:'2026/09/15', items:[
+    '新增波蘭幣、捷克幣' ]},
   { v:'v1.7.0', d:'2026/07/06', items:[
     '結清改成明確動作：條件到位會出現「✓ 結清這本帳」，按了才算（純預覽算分帳零副作用）' ]},
   { v:'v1.6.1', d:'2026/07/06', items:[
