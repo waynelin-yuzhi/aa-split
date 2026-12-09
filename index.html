@@ -382,6 +382,8 @@
   .ob-n{width:20px; height:20px; border-radius:50%; border:1.5px solid var(--line); color:var(--muted); font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;}
   .ob-n.done{background:var(--accent); border-color:var(--accent); color:var(--on-accent,#0f1115);}
   .ob-go{margin-left:auto; font-size:12.5px; color:var(--accent); font-weight:600;}
+  .pin-card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:11px 13px; margin-bottom:12px;}
+  .pin-txt{font-size:12.5px; color:var(--muted); line-height:1.65; margin:0 0 9px;}
   .mm-flow{margin-top:10px; padding:10px 12px; background:var(--accent-soft); border:1px solid var(--accent-bd); border-radius:12px; font-size:12.5px; line-height:1.75; display:flex; flex-direction:column;}
   .mm-flow b{font-size:13px; margin-bottom:2px;}
   .mm-flow .faint{margin-top:4px; font-size:11.5px;}
@@ -1312,7 +1314,7 @@ async function renderList(){
       <div class="ob-step ${st.items>0?'done':''}" onclick="openGathering('${obTargetId}')">${st.items>0?OB_CHECK:'<span class="ob-n">2</span>'}記第一筆消費<span class="ob-go">${st.items>0?'':'去記 ›'}</span></div>
       <div class="ob-step ${didCalc?'done':''}" onclick="openGathering('${obTargetId}')">${didCalc?OB_CHECK:'<span class="ob-n">3</span>'}算一次分帳<span class="ob-go">${didCalc?'':(st.items>0?'去算 ›':'')}</span></div>
     </div>` : '';
-  $("#main").innerHTML = hero + obCard
+  $("#main").innerHTML = hero + obCard + (obCard ? '' : pinTipHTML())
     + `<div id="listWrap">`
       + (active.length ? active.map(g=>listRowHTML(g,false)).join("")
          : (settled.length ? `<div class="faint" style="text-align:center;padding:18px 8px;">進行中的都結清囉 🎉</div>` : ""))
@@ -1326,6 +1328,7 @@ async function renderList(){
   enableListDrag();
   document.querySelectorAll('.hs-num').forEach(el=>countUp(el, Number(el.dataset.count)||0, el.dataset.money==='1'));
   const hu = $(".hu-num"); if(hu) countUp(hu, Number(hu.dataset.count)||0);
+  if(document.getElementById('pinCard')) refreshPinTip();
 }
 const GRIP_SVG = `<svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor"><circle cx="5" cy="4" r="1.3"/><circle cx="11" cy="4" r="1.3"/><circle cx="5" cy="8" r="1.3"/><circle cx="11" cy="8" r="1.3"/><circle cx="5" cy="12" r="1.3"/><circle cx="11" cy="12" r="1.3"/></svg>`;
 // 自繪小圖示（人在用/揪朋友/官方帳號/徽章），與 quickbar 線條圖示同風格；currentColor 繼承按鈕色
@@ -1336,6 +1339,26 @@ const MEDAL_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" s
 const BELL_SVG = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1.5px;margin-right:3px"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10.5 20a2 2 0 0 0 3 0"/></svg>`;
 // 起步三步：已完成打勾圈
 const OB_CHECK = `<span class="ob-n done"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>`;
+// 引導用官方帳號當入口：置頂聊天室＋底部選單（完成起步三步後才出現，可關）
+function pinTipHTML(){
+  if(!inLineClient || localStorage.getItem('aa_hide_pin')) return '';
+  return `<div class="pin-card" id="pinCard">
+    <div class="ob-head"><span>把官方帳號置頂，下次一點就進來</span><span class="ob-x" onclick="hidePinTip()">✕</span></div>
+    <div class="pin-txt">LINE 聊天列表長按「欸！算一下」→ 選「置頂」。之後點底部選單的「開始分帳」或「我的帳本」就能開。</div>
+    <div class="ef-acts"><button class="ef-btn" id="pinAddBtn" onclick="addOfficialLine()">加入官方帳號</button><button class="ef-btn ghost" onclick="hidePinTip()">我知道了</button></div>
+  </div>`;
+}
+function hidePinTip(){ try{ localStorage.setItem('aa_hide_pin','1'); }catch(e){} const c=document.getElementById('pinCard'); if(c) c.remove(); }
+async function refreshPinTip(){   // 已是好友就拿掉「加入」鈕（getFriendship 需 Login channel 綁官方帳號；拿不到就維持原樣）
+  try{
+    if(!(liffReady && liff.getFriendship)) return;
+    const f = await liff.getFriendship();
+    if(f && f.friendFlag){
+      const b = document.getElementById('pinAddBtn'); if(b) b.remove();
+      const t = document.querySelector('#pinCard .ob-head span'); if(t) t.textContent = '記得把官方帳號置頂，更好找';
+    }
+  }catch(e){}
+}
 function hideObCard(){ try{ localStorage.setItem('aa_hide_ob','1'); }catch(e){} const c=document.querySelector('.ob-card'); if(c) c.remove(); }
 function listRowHTML(g, settled){
   const lc = parseCover(g.cover);
@@ -1519,10 +1542,13 @@ function enableListDrag(){
 }
 
 async function newGathering(){
-  const g = { title:"", date:todayStr(), currency:"TWD" };
+  // 建立前先確認＋命名：誤觸（含圖文選單、＋鈕）按取消就不會多一本空白帳本
+  const name = await uiPrompt('新增一本帳本？幫它取個名字（可先留空）', '');
+  if(name===null) return;
+  const g = { title:(name||'').trim(), date:todayStr(), currency:"TWD" };
   let created;
   try{ created = await Store.create(g); }
-  catch(e){ console.error(e); toast("建立失敗，檢查網路"); return; }
+  catch(e){ console.error(e); toast(String((e&&e.message)||'').includes('content rejected') ? "名稱含有不允許的字詞，請換一個" : "建立失敗，檢查網路"); return; }
   current = created;
   _memberBadges = {};
   applyProfileToCurrent();
@@ -3119,8 +3145,11 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.8.1';
+const APP_VERSION = 'v1.9.0';
 const CHANGELOG = [
+  { v:'v1.9.0', d:'2026/12/09', items:[
+    '新增帳本前先確認並取名，誤按按取消就不會多一本空白帳本',
+    '首頁提示：把官方帳號置頂，之後從底部選單一點就進來' ]},
   { v:'v1.8.1', d:'2026/12/09', items:[
     '邀朋友流程更清楚：成員視窗加三步說明、邀請訊息提醒「選你的名字」、帳本頁顯示「待認領」並可再傳邀請' ]},
   { v:'v1.8.0', d:'2026/12/09', items:[
@@ -3278,7 +3307,8 @@ async function boot(){
   if(by && by!==MY_UID){ try{ await Store.recordReferral(by); }catch(e){ console.error(e); } }
   try{ _myBadges = await Store.getBadges(); }catch(e){ console.error(e); }
   if(go && !gid){   // 從官方帳號圖文選單點進來：直接落到對應動作（優先於首次引導）
-    if(go==='new'){ newGathering(); return; }
+    try{ localStorage.setItem('aa_hide_pin','1'); }catch(e){}   // 已經會從官方帳號進來，不必再提示置頂
+    if(go==='new'){ await renderList(); newGathering(); return; }   // 先畫列表，確認視窗取消時才有地方回
     if(go==='share'){ renderList(); setTimeout(()=>{ try{ shareApp(); }catch(e){} }, 350); return; }
     if(go==='list'){ renderList(); return; }
   }

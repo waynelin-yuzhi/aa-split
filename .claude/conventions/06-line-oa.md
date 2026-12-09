@@ -14,3 +14,8 @@
 ## 還沒做（下一步 OA 方向）
 - **群組綁帳本 + 群組推播**：OA 加進 LINE 群組 → 綁一本帳 → 群裡推「有人記了一筆/已結清」。需 **webhook**（收 join/message/postback 事件）→ 可用 **Supabase Edge Function**（見 `03-backend.md`）當 webhook，token/secret 放 Edge Function 環境變數（`supabase secrets set`），**不進 repo**。
 - 1:1 推播提醒（結清/催款/月報）：需對方加好友 + push API，易騷擾，緩做。
+
+## 入口行為（v1.9.0）
+- `?go=new`（選單「開始分帳」）與 App 內所有「新增帳本」入口都經 `newGathering()`：**先 `uiPrompt` 確認＋命名，取消就不建立**（避免誤觸多一本空白帳本）。boot 對 `go=new` 先 `await renderList()` 再詢問，取消時停在列表。
+- 從選單點進來（有 `go`）會設 `aa_hide_pin`：已會用官方帳號當入口的人不再看「置頂」提示。
+- 首頁「置頂提示卡」`pinTipHTML()`：在 LINE 內、起步三步卡不顯示時出現，可關（`aa_hide_pin`）；`refreshPinTip()` 用 `liff.getFriendship()`（需 Login channel 綁官方帳號，拿不到就維持原樣）已加好友則拿掉「加入」鈕。
