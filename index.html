@@ -382,6 +382,12 @@
   .ob-n{width:20px; height:20px; border-radius:50%; border:1.5px solid var(--line); color:var(--muted); font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;}
   .ob-n.done{background:var(--accent); border-color:var(--accent); color:var(--on-accent,#0f1115);}
   .ob-go{margin-left:auto; font-size:12.5px; color:var(--accent); font-weight:600;}
+  .mm-flow{margin-top:10px; padding:10px 12px; background:var(--accent-soft); border:1px solid var(--accent-bd); border-radius:12px; font-size:12.5px; line-height:1.75; display:flex; flex-direction:column;}
+  .mm-flow b{font-size:13px; margin-bottom:2px;}
+  .mm-flow .faint{margin-top:4px; font-size:11.5px;}
+  .unclaimed-bar{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:-4px 0 12px; padding:8px 12px; background:var(--accent-soft); border:1px solid var(--accent-bd); border-radius:11px; font-size:12.5px;}
+  .unclaimed-bar span{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted);}
+  .unclaimed-bar button{background:var(--accent); color:var(--on-accent,#0f1115); border:0; border-radius:8px; padding:5px 11px; font-size:12px; font-weight:700; cursor:pointer; flex:0 0 auto;}
   .ef-card{background:var(--accent-soft); border:1px solid var(--accent-bd); border-radius:14px; padding:12px 13px;}
   .ef-title{font-size:13.5px; font-weight:700; margin-bottom:6px;}
   .ef-step{display:flex; align-items:center; gap:10px; padding:8px 0;}
@@ -529,7 +535,13 @@
       <input id="mmInput" placeholder="輸入名字新增成員" onkeydown="if(event.key==='Enter'){mmAdd();}">
       <button class="btn" onclick="mmAdd()">加入</button>
     </div>
-    <div class="faint" style="margin-top:8px;">點名字可改名、✕ 可移除。想找朋友用 LINE 一起記，回上一頁按「邀請」。</div>
+    <div class="mm-flow">
+      <b>怎麼邀朋友？</b>
+      <div>① 先輸入大家的名字（上面加入）</div>
+      <div>② 回上一頁按「邀請」傳給朋友</div>
+      <div>③ 朋友點開，選自己的名字就綁定，之前記給他的帳會跟著他</div>
+      <span class="faint">不想先加名字也行，朋友直接用 LINE 名字加入。點名字可改名、✕ 可移除。</span>
+    </div>
     <div id="mmMerge">
       <button class="btn ghost block" onclick="openMergeModal()" style="margin-top:10px;">合併重複的人</button>
       <div class="faint" style="margin-top:6px;">同一人不小心出現兩筆（例如加入後沒認領）時，用這個併起來。只有建立者可用。</div>
@@ -1800,6 +1812,7 @@ function renderEdit(isNew){
       </div>
     </div>
     ${m.length ? `<div class="members-strip">${m.map(memberAvatarHTML).join('')}</div>` : ''}
+    ${(iAmOwner() && CLOUD && current.shareToken && unclaimedMembers().length) ? `<div class="unclaimed-bar"><span>待認領：${unclaimedMembers().map(x=>esc(x.name||'?')).join('、')}</span><button onclick="shareInvite()">再傳邀請</button></div>` : ''}
 
     <div class="quickbar">
       <button class="qbtn" onclick="openMembers()"><span class="qi">${ICONS.members}</span>成員 ${m.length}</button>
@@ -1951,7 +1964,7 @@ function firstStepsHTML(memberCount){
     <div class="ef-title">這本帳本還是空的，兩步開始</div>
     <div class="ef-step">
       ${hasFriends ? OB_CHECK : '<span class="ob-n">1</span>'}
-      <div class="ef-txt"><b>${hasFriends ? '朋友已加入' : '把朋友加進來'}</b><span>${hasFriends ? `目前 ${memberCount} 人` : '傳邀請連結到群組，或直接輸入名字'}</span></div>
+      <div class="ef-txt"><b>${hasFriends ? '朋友已加入' : '把朋友加進來'}</b><span>${hasFriends ? `目前 ${memberCount} 人` : '先輸入大家的名字，再傳邀請，朋友點開選自己就綁定'}</span></div>
       ${hasFriends ? '' : `<div class="ef-acts">${canInvite ? `<button class="ef-btn" onclick="shareInvite()">邀請朋友</button>` : ''}<button class="ef-btn ghost" onclick="openMembers()">輸入名字</button></div>`}
     </div>
     <div class="ef-step">
@@ -2091,6 +2104,7 @@ function flexCard(title, desc, url, btnLabel){
     ]}
   }};
 }
+function unclaimedMembers(){ return ((current && current.members) || []).filter(m=>!m.uid); }   // 預設名字、還沒人用 LINE 認領
 function shareInvite(){
   if(!current.slug && !current.shareToken){ toast("帳本還沒建立好"); return; }
   // 用 LIFF 網址 + query，讓對方在 LINE 內開啟並登入；hash 在登入轉址會掉
@@ -2100,9 +2114,10 @@ function shareInvite(){
     ? `https://liff.line.me/${LIFF_ID}?g=${current.slug}${by}`
     : `https://liff.line.me/${LIFF_ID}?g=${current.id}&t=${current.shareToken}${by}`;
   const name = current.title || "未命名帳本";
-  const txt = `欸，算一下！— 簡單好用的小工具\n邀你一起算一下，點開就能加入「${name}」\n${link}`;
+  const hasUnclaimed = unclaimedMembers().length > 0;   // 有預設名字待認領 → 提醒朋友點開後選自己的名字
+  const txt = `欸，算一下！— 簡單好用的小工具\n邀你一起算一下，點開就能加入「${name}」${hasUnclaimed?"\n點開後請選你自己的名字":""}\n${link}`;
   if(liffReady && inLineClient && liff.isApiAvailable && liff.isApiAvailable("shareTargetPicker")){
-    liff.shareTargetPicker([ flexCard(`邀你加入「${name}」`, "點開就能一起記帳、各記各的", link, "開啟加入") ]).then(()=>toast("已開啟分享")).catch(()=>toast("分享取消"));
+    liff.shareTargetPicker([ flexCard(`邀你加入「${name}」`, hasUnclaimed ? "點開後選你自己的名字，就能一起記帳" : "點開就能一起記帳、各記各的", link, "開啟加入") ]).then(()=>toast("已開啟分享")).catch(()=>toast("分享取消"));
   } else if(navigator.share){
     navigator.share({title:"欸，算一下！", text:txt}).catch(()=>{});
   } else if(navigator.clipboard?.writeText){
@@ -3104,8 +3119,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.8.0';
+const APP_VERSION = 'v1.8.1';
 const CHANGELOG = [
+  { v:'v1.8.1', d:'2026/12/09', items:[
+    '邀朋友流程更清楚：成員視窗加三步說明、邀請訊息提醒「選你的名字」、帳本頁顯示「待認領」並可再傳邀請' ]},
   { v:'v1.8.0', d:'2026/12/09', items:[
     '新帳本空狀態改版：明確兩步引導（邀朋友／輸入名字 → 記第一筆）' ]},
   { v:'v1.7.1', d:'2026/09/15', items:[
