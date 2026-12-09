@@ -125,7 +125,8 @@
   .hero-users .hu-num{color:var(--accent); font-weight:800; font-variant-numeric:tabular-nums; margin:0 2px;}
   .hero-stats{display:flex; justify-content:space-around; gap:8px;}
   .hero .hs{display:flex; flex-direction:column; align-items:center; gap:2px; flex:1; min-width:0;}
-  .hero .hs-num{font-size:21px; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; line-height:1.05;}
+  .hero .hs-num{font-size:21px; font-weight:800; color:var(--accent); font-variant-numeric:tabular-nums; line-height:1.05; white-space:nowrap; max-width:100%;}
+  .hero .hs-num.long{font-size:clamp(15px,4.9vw,18px);}   /* 6 字元以上略縮，窄螢幕不貼邊 */
   .hero .hs-lab{font-size:11.5px; color:var(--muted);}
   .hero-foot{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:9px;}
   .hero-badges{display:flex; flex-wrap:wrap; gap:6px; min-width:0;}
@@ -1035,6 +1036,14 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7
 const $ = sel => document.querySelector(sel);
 const esc = s => String(s??"").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => "$" + Math.round(n).toLocaleString("en-US");
+// 窄格用：未滿 1 萬照原樣；之後 K / M / B，保留約 3 位有效數字（$12.3K、$123K、$1.23M）
+const moneyCompact = n => {
+  const a = Math.abs(n); if(a < 10000) return money(n);
+  const U = ['K','M','B']; let v = a/1000, i = 0;
+  while(v >= 999.5 && i < U.length-1){ v /= 1000; i++; }
+  const d = v < 9.995 ? 2 : v < 99.95 ? 1 : 0;
+  return (n < 0 ? '-' : '') + '$' + Number(v.toFixed(d)) + U[i];
+};
 const todayStr = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 // datetime-local 用：本地「現在」YYYY-MM-DDTHH:mm
 const nowLocal = () => { const d=new Date(), p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -1522,7 +1531,8 @@ function closeBadgeGuide(){ $("#badgeGuideModal").classList.add('hidden'); }
 // 數字往上跳的動畫（IG 追蹤數那種爬升感）
 function countUp(el, target, isMoney){
   const dur = 900, start = performance.now();
-  const fmt = v => isMoney ? money(v) : Math.round(v).toLocaleString('en-US');
+  const fmt = v => isMoney ? moneyCompact(v) : Math.round(v).toLocaleString('en-US');
+  el.classList.toggle('long', fmt(target).length >= 6);   // 依最終字數決定，動畫中不跳字級
   function tick(now){
     const p = Math.min(1, (now-start)/dur);
     const e = 1 - Math.pow(1-p, 3);   // ease-out
@@ -3408,8 +3418,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.10.0';
+const APP_VERSION = 'v1.10.1';
 const CHANGELOG = [
+  { v:'v1.10.1', d:'2026/12/09', items:[
+    '首頁「總金額」數字變大時改用 K／M 簡寫，不再超出格子' ]},
   { v:'v1.10.0', d:'2026/12/09', items:[
     '統計加強：點一列看該分類／成員／日期的帳目明細',
     '月、年統計顯示較上月／去年的變化，成員分攤顯示「你佔全團」',
