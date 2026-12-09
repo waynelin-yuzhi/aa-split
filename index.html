@@ -411,6 +411,16 @@
   .st-pie-s{font-size:2.6px; fill:var(--muted);}
   .st-lg{display:flex; align-items:center; gap:8px; padding:5px 0; font-size:13.5px;}
   .st-lg-l{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .st-lg.click,.st-row.click{cursor:pointer;}
+  .st-caret{color:var(--faint); font-size:15px; width:12px; text-align:center; transition:transform .15s;}
+  .st-lg.open .st-caret{transform:rotate(90deg);}
+  .st-detail{margin:0 0 6px 20px; padding:2px 0 2px 10px; border-left:2px solid var(--line);}
+  .st-item{display:flex; align-items:baseline; gap:8px; font-size:12.5px; padding:3px 0;}
+  .st-it-d{color:var(--faint); width:36px; flex:0 0 auto; font-variant-numeric:tabular-nums;}
+  .st-it-n{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .st-cmp,.st-me{text-align:center; font-size:12.5px; color:var(--muted); margin:0 0 6px;}
+  .st-cmp b.up{color:var(--pay);} .st-cmp b.down{color:var(--get);}
+  .st-me b{color:var(--ink);}
   .st-nav{display:inline-flex; align-items:center; gap:7px; margin-left:auto; font-size:13.5px;}
   .st-nav button{background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:8px; width:27px; height:27px; cursor:pointer; font-size:15px; line-height:1;}
   .st-nav b{font-variant-numeric:tabular-nums;}
@@ -636,6 +646,8 @@
       <span class="st-nav" id="stNav"></span>
     </div>
     <div id="statsBody"></div>
+    <div class="spacer"></div>
+    <button class="btn ghost block hidden" id="stExport" onclick="exportStatsCsv()">匯出 CSV（目前範圍與期間）</button>
     <div class="spacer"></div>
     <button class="btn ghost block" onclick="closeStats()">關閉</button>
   </div>
@@ -1630,9 +1642,9 @@ function stMyShare(it, meId){   // 這筆裡「我」分攤多少（台幣）；
   if(mode==='shares'){ let tot=0; for(const s of sharers) tot += (Number(it.split.values?.[s])||1); return tot>0 ? amt*(Number(it.split.values?.[meId])||1)/tot : 0; }
   return sharers.length ? amt/sharers.length : 0;
 }
-async function stRaw(){   // → [{it, ym, meId?, gid?, gTitle?}]；ym='' = 沒標日期；null = 此範圍不可用
+async function stRaw(){   // → [{it, ym, parts, gTitle, meId?, gid?}]；ym='' = 沒標日期；null = 此範圍不可用
   if(_stScope==='ledger'){
-    return (current.items||[]).map(it=>({ it, ym:(it.at||'').slice(0,7) }));
+    return (current.items||[]).map(it=>({ it, ym:(it.at||'').slice(0,7), parts:current.members, gTitle:current.title||'未命名帳本' }));
   }
   if(IS_DEMO || !ACCESS_TOKEN) return null;
   if(!_stRows) _stRows = await Store.statRows();
@@ -1641,9 +1653,49 @@ async function stRaw(){   // → [{it, ym, meId?, gid?, gTitle?}]；ym='' = 沒�
     const me = (g.participants||[]).find(p=>p.uid===MY_UID);
     const meId = (me && me.id) || localStorage.getItem('aa_me_'+g.id);
     if(!meId) continue;
-    for(const it of (g.items||[])) out.push({ it, ym:(it.at||'').slice(0,7), meId, gid:g.id, gTitle:g.title||'未命名帳本' });
+    for(const it of (g.items||[])) out.push({ it, ym:(it.at||'').slice(0,7), parts:g.participants||[], meId, gid:g.id, gTitle:g.title||'未命名帳本' });
   }
   return out;
+}
+const stFull = e => _stScope==='ledger' ? itemBaseAmount(e.it) : stMyShare(e.it, e.meId);   // 這筆在目前範圍的金額（本帳本＝全額、我的全部＝我的份）
+const stMatch = (ym, cur) => _stMode==='month' ? ym===cur : (ym||'').slice(0,4)===cur;
+const stNameIn = (parts, id) => { const m=(parts||[]).find(x=>x.id===id); return m ? m.name : '?'; };
+const stDate = at => at ? `${Number(at.slice(5,7))}/${Number(at.slice(8,10))}` : '—';
+function stPrevCur(){
+  if(_stMode==='month'){ const p=_stCur.split('-'); const t=new Date(Number(p[0]), Number(p[1])-2, 1); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}`; }
+  return String(Number(_stCur)-1);
+}
+let _stAgg = [], _stCsvRows = [];
+function toggleStDetail(i){   // 點分類／成員／帳本／日期列：展開該列的帳目明細
+  const box = document.getElementById('std-'+i); if(!box) return;
+  const nowHidden = box.classList.toggle('hidden');
+  const row = box.previousElementSibling; if(row) row.classList.toggle('open', !nowHidden);
+  if(nowHidden || box.dataset.ready) return;
+  const list = ((_stAgg[i] && _stAgg[i].items) || []).slice().sort((x,y)=>y.a-x.a);
+  box.innerHTML = list.slice(0,40).map(r=>`<div class="st-item"><span class="st-it-d">${stDate(r.d)}</span><span class="st-it-n">${esc(r.n)}${r.g?`<i class="faint"> ・ ${esc(r.g)}</i>`:''}</span><span class="num">${money(r.a)}</span></div>`).join('')
+    + (list.length>40 ? `<div class="faint" style="padding:4px 2px;">…另 ${list.length-40} 筆</div>` : '');
+  box.dataset.ready = '1';
+}
+function csvCell(v){ let s=String(v==null?'':v); if(/^[=+\-@\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'; }   // 前綴 ' 防試算表公式注入
+function buildStatsCsv(){
+  const hdr = ['日期','帳本','品項','分類','付款人', _stScope==='mine' ? '我分攤的金額(台幣)' : '金額(台幣)'];
+  const lines = [hdr.map(csvCell).join(',')].concat(_stCsvRows.map(r=>[r.d,r.g,r.n,r.c,r.p,Math.round(r.a*100)/100].map(csvCell).join(',')));
+  return '﻿' + lines.join('\r\n');   // BOM 讓 Excel 正確讀中文
+}
+async function exportStatsCsv(){   // LINE 內建瀏覽器多半不能下載檔案：能分享檔案就分享，否則複製文字貼進試算表
+  if(!_stCsvRows.length){ toast('這個期間沒有可匯出的帳目'); return; }
+  const text = buildStatsCsv();
+  const fname = `算一下_${_stScope==='mine'?'我的全部':'本帳本'}_${_stMode==='all'?'全部':_stCur}.csv`;
+  try{
+    const file = new File([text], fname, {type:'text/csv'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:fname}); return; }
+  }catch(e){ if(e && e.name==='AbortError') return; }
+  if(!inLineClient){
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'})); a.download=fname; document.body.appendChild(a); a.click(); a.remove();
+    toast('已下載 CSV'); return;
+  }
+  if(navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(()=>toast('已複製 CSV，貼到 Google 試算表或 Excel')).catch(()=>fallbackCopy(text));
+  else fallbackCopy(text);
 }
 async function renderStats(){
   $("#stSub").textContent = _stScope==='ledger' ? '這本帳的全部支出' : '跨帳本、只算「我分攤的份」';
@@ -1653,7 +1705,8 @@ async function renderStats(){
   if(!dims.some(d=>d[0]===_stDim)) _stDim='cat';
   $("#stDimSeg").innerHTML = dims.map(d=>`<button class="${_stDim===d[0]?'on':''}" onclick="setStDim('${d[0]}')">${d[1]}</button>`).join('');
   $("#stNav").innerHTML = _stMode!=='all' ? `<button onclick="stepSt(-1)">‹</button><b>${_stMode==='month'?_stCur.replace('-','/'):_stCur}</b><button onclick="stepSt(1)">›</button>` : '';
-  const body=$("#statsBody");
+  const body=$("#statsBody"), exportBtn=$("#stExport");
+  _stAgg=[]; _stCsvRows=[]; exportBtn.classList.add('hidden');
   body.innerHTML = `<div class="faint" style="padding:14px 2px;">統計中…</div>`;
   let raw;
   try{ raw = await stRaw(); }
@@ -1664,42 +1717,70 @@ async function renderStats(){
   const inPeriod = raw.filter(e=>{
     if(_stMode==='all') return true;
     if(!e.ym){ undated++; return false; }
-    if(_stMode==='month') return e.ym===_stCur;
-    return e.ym.slice(0,4)===_stCur;
+    return stMatch(e.ym, _stCur);
   });
-  // 依「重點」彙總：agg[key] = {label, color, icon, amt}
+  // 較上月／去年：同範圍、不分重點的期間總額比較
+  const periodTotal = inPeriod.reduce((s,e)=>{ const f=stFull(e); return s+(f>0?f:0); }, 0);
+  let cmpHTML='';
+  if(_stMode!=='all' && periodTotal>0){
+    const pc = stPrevCur();
+    const prevTotal = raw.reduce((s,e)=>{ if(!e.ym || !stMatch(e.ym,pc)) return s; const f=stFull(e); return s+(f>0?f:0); }, 0);
+    if(prevTotal>0){
+      const diff = periodTotal-prevTotal, pct = Math.round(diff/prevTotal*100);
+      const sign = diff>0 ? '+' : (diff<0 ? '−' : '');
+      const cls = pct===0 ? '' : (diff>0 ? 'up' : 'down');
+      cmpHTML = `<div class="st-cmp">較${_stMode==='month'?'上月':'去年'}（${_stMode==='month'?pc.replace('-','/'):pc}）<b class="${cls}">${sign}${Math.abs(pct)}%</b>（${sign}${money(Math.abs(diff))}）</div>`;
+    }
+  }
+  // 依「重點」彙總：agg[key] = {label, color, icon, amt, items[]}
   const agg={}; let total=0, count=0;
-  const nameOf = id => { const m=(current.members||[]).find(x=>x.id===id); return m ? m.name : '?'; };
-  const add=(key,label,color,icon,amt)=>{ if(!(amt>0)) return; const a=(agg[key]=agg[key]||{label,color,icon,amt:0}); a.amt+=amt; total+=amt; };
+  const meId = _stScope==='ledger' ? getMe() : null; let myOwe=0, myPaid=0;
+  const add=(key,label,color,icon,amt,rec)=>{ if(!(amt>0)) return; const a=(agg[key]=agg[key]||{label,color,icon,amt:0,items:[]}); a.amt+=amt; a.items.push(rec); total+=amt; };
   for(const e of inPeriod){
-    const full = _stScope==='ledger' ? itemBaseAmount(e.it) : stMyShare(e.it, e.meId);
+    const full = stFull(e);
+    const nm = e.it.name || '未命名';
+    const rec = amt => ({ n:nm, a:amt, d:e.it.at||'', g:_stScope==='mine'?e.gTitle:'' });
+    if(full>0) _stCsvRows.push({ d:(e.it.at||'').slice(0,10), g:e.gTitle||'', n:e.it.name||'', c:catOf(e.it.cat||guessCat(e.it.name)).label, p:stNameIn(e.parts,e.it.payerId), a:full });
+    if(meId){ myOwe += stMyShare(e.it, meId); if(e.it.payerId===meId && full>0) myPaid += full; }
     if(_stDim!=='member' && !(full>0)) continue;
     count++;
-    if(_stDim==='cat'){ const c=catOf(e.it.cat||guessCat(e.it.name)); add(c.k, c.label, c.color, c.icon, full); }
-    else if(_stDim==='member'){ let any=false; for(const s of (e.it.sharerIds||[])){ const sh=stMyShare(e.it,s); if(sh>0){ any=true; const n=nameOf(s); add(s, n, avColor(n), null, sh); } } if(!any) count--; }
-    else if(_stDim==='payer'){ const n=nameOf(e.it.payerId); add(e.it.payerId||'?', n, avColor(n), null, full); }
-    else if(_stDim==='ledger'){ add(e.gid, e.gTitle, avColor(e.gTitle), null, full); }
+    if(_stDim==='cat'){ const c=catOf(e.it.cat||guessCat(e.it.name)); add(c.k, c.label, c.color, c.icon, full, rec(full)); }
+    else if(_stDim==='member'){ let any=false; for(const s of (e.it.sharerIds||[])){ const sh=stMyShare(e.it,s); if(sh>0){ any=true; const n=stNameIn(e.parts,s); add(s, n, avColor(n), null, sh, rec(sh)); } } if(!any) count--; }
+    else if(_stDim==='payer'){ const n=stNameIn(e.parts,e.it.payerId); add(e.it.payerId||'?', n, avColor(n), null, full, rec(full)); }
+    else if(_stDim==='ledger'){ add(e.gid, e.gTitle, avColor(e.gTitle), null, full, rec(full)); }
     else if(_stDim==='time'){
-      if(_stScope==='ledger'){ const d=(e.it.at||'').slice(0,10); add(d||'~', d?`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`:'未標日期', 'var(--accent)', null, full); }
-      else { add(e.ym||'~', e.ym?e.ym.replace('-','/'):'未標日期', 'var(--accent)', null, full); }
+      if(_stScope==='ledger'){ const d=(e.it.at||'').slice(0,10); add(d||'~', d?`${Number(d.slice(5,7))}/${Number(d.slice(8,10))}`:'未標日期', 'var(--accent)', null, full, rec(full)); }
+      else { add(e.ym||'~', e.ym?e.ym.replace('-','/'):'未標日期', 'var(--accent)', null, full, rec(full)); }
     }
   }
   const keys = Object.keys(agg);
   if(!keys.length){ body.innerHTML=`<div class="faint" style="padding:12px 2px;">這個期間沒有支出${undated?`（另有 ${undated} 筆沒標日期未計入）`:''}</div>`; return; }
+  exportBtn.classList.toggle('hidden', !_stCsvRows.length);
   const sorted = _stDim==='time' ? keys.sort() : keys.sort((a,b)=>agg[b].amt-agg[a].amt);
+  _stAgg = sorted.map(k=>agg[k]);
   const undatedNote = (undated && _stMode!=='all') ? `<div class="faint" style="margin-top:8px;font-size:12px;">另有 ${undated} 筆沒標日期未計入</div>` : '';
+  // 「你」對全團：分攤佔比／先付與分攤的差
+  let meLine='';
+  if(meId && periodTotal>0){
+    if(_stDim==='member') meLine = `<div class="st-me">你分攤 <b class="num">${money(myOwe)}</b>・佔全團 ${Math.round(myOwe/periodTotal*100)}%</div>`;
+    else if(_stDim==='payer'){
+      const d = myPaid-myOwe;
+      meLine = `<div class="st-me">你先付 <b class="num">${money(myPaid)}</b>（佔全團 ${Math.round(myPaid/periodTotal*100)}%）、應分攤 ${money(myOwe)}，${Math.abs(d)<1?'剛好打平':(d>0?`多墊 ${money(d)}`:`少付 ${money(-d)}`)}</div>`;
+    }
+  }
+  const hint = `<div class="faint" style="font-size:11.5px;margin:2px 2px 4px;">點一列可看明細</div>`;
   if(_stDim==='time'){   // 走勢＝長條（時間序）
-    const rows = sorted.map(k=>{
-      const a=agg[k], pct= total>0 ? a.amt/total*100 : 0;
-      return `<div class="st-row"><span class="st-dot" style="background:${a.color}"></span>
+    const rows = _stAgg.map((a,i)=>{
+      const pct = total>0 ? a.amt/total*100 : 0;
+      return `<div class="st-row click" onclick="toggleStDetail(${i})"><span class="st-dot" style="background:${a.color}"></span>
         <div class="st-mid"><div class="st-top"><span>${esc(a.label)}</span><span class="num">${money(a.amt)}<span class="st-pct">${Math.round(pct)}%</span></span></div>
-        <div class="st-bar"><i style="width:${Math.max(pct,2)}%;background:${a.color}"></i></div></div></div>`;
+        <div class="st-bar"><i style="width:${Math.max(pct,2)}%;background:${a.color}"></i></div></div></div><div class="st-detail hidden" id="std-${i}"></div>`;
     }).join('');
-    body.innerHTML = `<div class="st-total">共 <b class="num">${money(total)}</b><span class="faint">・${count} 筆</span></div>` + rows + undatedNote;
+    body.innerHTML = `<div class="st-total">共 <b class="num">${money(total)}</b><span class="faint">・${count} 筆</span></div>` + cmpHTML + hint + rows + undatedNote;
     return;
   }
   // 其餘重點＝甜甜圈（中心總額；圓餅只畫前 5 名、尾端併「其餘」；片間留縫）＋圖例
-  const items = sorted.map(k=>agg[k]);
+  const items = _stAgg;
   const top = items.slice(0,5), restAmt = items.slice(5).reduce((s,x)=>s+x.amt,0);
   const slices = restAmt>0 ? top.concat([{label:'其餘',color:'#9aa1ad',amt:restAmt}]) : top;
   let off=25;
@@ -1709,11 +1790,11 @@ async function renderStats(){
     const html = `<circle r="15.915" cx="21" cy="21" fill="transparent" stroke="${s.color}" stroke-width="6.4" stroke-dasharray="${vis} ${(100-vis).toFixed(3)}" stroke-dashoffset="${(((off - (slices.length>1?0.8:0)) % 100) + 100) % 100}"/>`;
     off -= len; return html;
   }).join('');
-  const legend = items.map(a=>`<div class="st-lg"><span class="st-dot" style="background:${a.color}"></span><span class="st-lg-l">${esc(a.label)}</span><span class="num">${money(a.amt)}</span><span class="st-pct">${Math.round(total>0?a.amt/total*100:0)}%</span></div>`).join('');
+  const legend = items.map((a,i)=>`<div class="st-lg click" onclick="toggleStDetail(${i})"><span class="st-dot" style="background:${a.color}"></span><span class="st-lg-l">${esc(a.label)}</span><span class="num">${money(a.amt)}</span><span class="st-pct">${Math.round(total>0?a.amt/total*100:0)}%</span><span class="st-caret">›</span></div><div class="st-detail hidden" id="std-${i}"></div>`).join('');
   body.innerHTML = `<svg class="st-pie" viewBox="0 0 42 42" role="img" aria-label="支出比例圓餅圖">${segs}
       <text x="21" y="20.4" text-anchor="middle" class="st-pie-t">${money(total)}</text>
       <text x="21" y="25.4" text-anchor="middle" class="st-pie-s">${count} 筆</text></svg>`
-    + `<div class="st-legend">${legend}</div>` + undatedNote;
+    + cmpHTML + meLine + hint + `<div class="st-legend">${legend}</div>` + undatedNote;
 }
 
 /* 成員頭像名冊（帳本內臨場感）+ 點頭像看 profile */
@@ -3145,8 +3226,12 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.9.0';
+const APP_VERSION = 'v1.10.0';
 const CHANGELOG = [
+  { v:'v1.10.0', d:'2026/12/09', items:[
+    '統計加強：點一列看該分類／成員／日期的帳目明細',
+    '月、年統計顯示較上月／去年的變化，成員分攤顯示「你佔全團」',
+    '統計可匯出 CSV（貼到試算表）' ]},
   { v:'v1.9.0', d:'2026/12/09', items:[
     '新增帳本前先確認並取名，誤按按取消就不會多一本空白帳本',
     '首頁提示：把官方帳號置頂，之後從底部選單一點就進來' ]},
