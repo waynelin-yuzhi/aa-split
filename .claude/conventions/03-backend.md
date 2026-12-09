@@ -55,3 +55,9 @@ helper：`line_uid / _is_member / _is_elder / _elder_rank / _touch_user / _rate_
 - **隱私**：只回彙總與匿名 ref（uid 的 sha256 前 16 碼，`_admin_ref`），不回 uid／名字／頭像。
 - **發訊息**：Edge Function `admin-message`（`verify_jwt=false`，自己驗 LINE token＋白名單）。官方帳號 token 只在環境變數 `LINE_CHANNEL_TOKEN`；action `quota`/`send`（broadcast／multicast≤100、dryRun、`confirm:true`、24 小時最多 5 次、`X-Line-Retry-Key`）；每次寫 `broadcast_log`。
 - **部署注意**：這台機器 Supabase CLI 會被系統直接殺掉（exit 137，連 `--version` 都起不來）→ 改用 Supabase MCP（`apply_migration`＋`deploy_edge_function`）。`apply_migration` 會用自己的時間戳當版本，套完要 `update supabase_migrations.schema_migrations set version=<repo 檔名版本>` 對齊，否則日後 `db push` 會重跑。
+
+## 地雷：API 層禁止無條件 DELETE／UPDATE（2026-12-09）
+- Supabase 的 PostgREST 載入 pg-safeupdate：RPC 函式裡 `delete from t;`、`update t set ...;`（沒有 WHERE）經 API 呼叫會報 `Delete requires a where clause`。**SQL 編輯器／MCP execute_sql 測不出來**（沒載入這個保護）。
+- 規則：函式內所有 DELETE／UPDATE 一律帶 WHERE（真的要全清就寫 `where true`）。寫完用 `select proname from pg_proc where prosrc ~* 'delete\s+from\s+\w+\s*;'` 掃一遍。
+- 驗證 `g_*`／Edge Function 這類要走 API 的路徑，不能只測內部函式；至少用真實 API 呼叫（或真機）走一次。
+- 另：`raise exception` 會連同函式內已更新的限流計數一起回滾，所以「失敗不累計」——限流若要擋暴力嘗試，要在函式外記錄失敗（待補強）。
