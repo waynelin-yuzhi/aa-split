@@ -411,6 +411,24 @@
   .st-pie-s{font-size:2.6px; fill:var(--muted);}
   .st-lg{display:flex; align-items:center; gap:8px; padding:5px 0; font-size:13.5px;}
   .st-lg-l{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .ver-tag{user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;}
+  .ad-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:10px;}
+  .ad-tile{background:var(--panel2); border:1px solid var(--line); border-radius:11px; padding:9px 4px; text-align:center; display:flex; flex-direction:column; gap:2px;}
+  .ad-tile b{font-size:19px; color:var(--accent);}
+  .ad-tile span{font-size:11.5px; color:var(--muted);}
+  .ad-h{font-size:12.5px; font-weight:700; color:var(--muted); margin:14px 0 6px;}
+  .ad-h .faint{font-weight:400; margin-left:4px;}
+  .ad-bars{width:100%; height:auto; display:block;}
+  .ad-ax{font-size:8px; fill:var(--faint);}
+  .ad-note{font-size:11.5px; color:var(--faint); margin-top:6px; line-height:1.6;}
+  .ad-users{max-height:200px; overflow-y:auto; border:1px solid var(--line); border-radius:10px; padding:2px 10px; margin-bottom:8px;}
+  .ad-u{display:flex; align-items:center; gap:8px; padding:7px 0; font-size:13px;}
+  .ad-u + .ad-u{border-top:1px solid var(--line);}
+  .ad-u input[type=checkbox]{width:18px; height:18px; flex:0 0 auto; margin:0; padding:0; accent-color:var(--accent);}
+  .ad-u > span:nth-of-type(1){font-weight:700; min-width:30px;}
+  .ad-u .faint{flex:1; min-width:0;}
+  .ad-text{width:100%; box-sizing:border-box; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:11px; padding:10px 12px; font:inherit; font-size:14px; line-height:1.6; resize:vertical;}
+  .ad-log{padding:8px 0; border-top:1px solid var(--line); font-size:12.5px; line-height:1.55;}
   .st-lg.click,.st-row.click{cursor:pointer;}
   .st-caret{color:var(--faint); font-size:15px; width:12px; text-align:center; transition:transform .15s;}
   .st-lg.open .st-caret{transform:rotate(90deg);}
@@ -529,6 +547,7 @@
     </div>
     <div class="pm-legal">
       <a onclick="closeProfile();openGuide()">使用教學</a>
+      <a id="pmAdmin" class="hidden" onclick="closeProfile();openAdmin()">管理後台</a>
       <a href="privacy.html" target="_blank" rel="noopener">隱私政策</a>
       <a href="terms.html" target="_blank" rel="noopener">服務條款</a>
       <a onclick="deleteAccount()" class="danger-link">刪除帳號</a>
@@ -650,6 +669,16 @@
     <button class="btn ghost block hidden" id="stExport" onclick="exportStatsCsv()">匯出 CSV（目前範圍與期間）</button>
     <div class="spacer"></div>
     <button class="btn ghost block" onclick="closeStats()">關閉</button>
+  </div>
+</div>
+
+<div id="adminModal" class="modal hidden" style="z-index:90;">
+  <div class="modal-card" style="max-width:480px;">
+    <div class="modal-head"><div><div class="pm-name">管理後台</div><div class="faint" id="adSub"></div></div></div>
+    <div class="st-seg" id="adTabs" style="margin-bottom:10px;"></div>
+    <div id="adBody"></div>
+    <div class="spacer"></div>
+    <button class="btn ghost block" onclick="closeAdmin()">關閉</button>
   </div>
 </div>
 
@@ -939,6 +968,16 @@ const Store = {
     return out;
   },
   async statRows(){ return await rpcRows("g_list", { p_access_token: ACCESS_TOKEN }); },   // 支出統計用：完整 rows（含 items/participants）
+  // 管理後台（後端皆驗 LINE 身分＋管理者白名單；回 jsonb 不可用 rpc() 解包）
+  async adminStatus(){ const {data,error}=await sb.rpc("g_admin_status",{p_access_token:ACCESS_TOKEN}); if(error) throw error; return data||{}; },
+  async adminClaim(code){ const {data,error}=await sb.rpc("g_admin_claim",{p_access_token:ACCESS_TOKEN, p_code:code}); if(error) throw error; return !!data; },
+  async adminCall(fn){ const {data,error}=await sb.rpc(fn,{p_access_token:ACCESS_TOKEN}); if(error) throw error; return data; },
+  async adminMsg(payload){   // Edge Function admin-message（token 在後端環境變數）
+    const {data,error}=await sb.functions.invoke('admin-message',{ body:Object.assign({accessToken:ACCESS_TOKEN}, payload) });
+    if(error){ let m=''; try{ m=(await error.context.json()).error||''; }catch(e){} throw new Error(m||error.message); }
+    if(data && data.error) throw new Error(data.error);
+    return data;
+  },
   async create(g){
     const row = await rpc("g_create", { p_access_token: ACCESS_TOKEN, p_title:g.title||null,
       p_event_date:g.date||null, p_currency:g.currency||"TWD", p_my_name: myName(), p_my_member_id: uid(), p_my_pic: MY_PIC||null });
@@ -1095,6 +1134,7 @@ function openProfile(){
   renderBadgePicker();
   markThemeSel();
   $("#profileModal").classList.remove("hidden");
+  refreshAdminRow();
 }
 function renderAvatarEditor(){
   const wrap = $("#pmAvatarEdit"); if(!wrap) return;
@@ -1335,7 +1375,7 @@ async function renderList(){
         <button class="settled-head" onclick="toggleSettledList()"><span>✓ 已結清（${settled.length}）</span><span id="settledCaret" class="settled-caret">${_showSettled?'▾':'▸'}</span></button>
         <div id="settledBody"${_showSettled?'':' class="hidden"'}>${settled.map(g=>listRowHTML(g,true)).join("")}</div>
       </div>` : "")
-    + `<div class="ver-tag" onclick="openChangelog()">${APP_VERSION} ・ 公告與更新${hasNewVersion()?'<span class="ver-dot"></span>':''}</div>`
+    + `<div class="ver-tag" onpointerdown="adminPress(true)" onpointerup="adminPress(false)" onpointerleave="adminPress(false)" onpointercancel="adminPress(false)" onclick="verTagClick()">${APP_VERSION} ・ 公告與更新${hasNewVersion()?'<span class="ver-dot"></span>':''}</div>`
     + `<div style="height:84px;"></div><button class="fab-center" onclick="newGathering()" aria-label="新增分帳">＋</button>`;
   enableListDrag();
   document.querySelectorAll('.hs-num').forEach(el=>countUp(el, Number(el.dataset.count)||0, el.dataset.money==='1'));
@@ -1795,6 +1835,148 @@ async function renderStats(){
       <text x="21" y="20.4" text-anchor="middle" class="st-pie-t">${money(total)}</text>
       <text x="21" y="25.4" text-anchor="middle" class="st-pie-s">${count} 筆</text></svg>`
     + cmpHTML + meLine + hint + `<div class="st-legend">${legend}</div>` + undatedNote;
+}
+
+/* ===================== 管理後台（隱藏入口、僅管理者白名單；數據＋發 LINE 訊息）===================== */
+let _adTab='data', _adData=null, _adReports=null, _adUsers=null, _adLog=null, _adMode='broadcast', _adSel=new Set(), _adText='', _adQuota='';
+let _adPressTimer=null, _adPressed=false;
+function adminPress(down){   // 長按頁尾版本號 0.9 秒進後台（一般點擊仍是公告與更新）
+  clearTimeout(_adPressTimer);
+  if(down) _adPressTimer=setTimeout(()=>{ _adPressed=true; setTimeout(()=>{ _adPressed=false; }, 1500); openAdmin(); }, 900);
+}
+function verTagClick(){ if(_adPressed){ _adPressed=false; return; } openChangelog(); }
+function adErr(e){
+  const m=String((e&&e.message)||e||'');
+  if(m.includes('forbidden')) return '沒有權限';
+  if(m.includes('LINE_CHANNEL_TOKEN')) return '尚未設定官方帳號 token（見後台說明）';
+  if(m.includes('rate limited')) return '嘗試次數過多，請稍後再試';
+  if(m.includes('invalid code')) return '啟用碼不正確或已過期';
+  if(m.includes('already set up')) return '已經有管理者了';
+  return m || '失敗，請再試一次';
+}
+async function openAdmin(){
+  if(IS_DEMO || !CLOUD || !ACCESS_TOKEN) return;
+  let st; try{ st = await Store.adminStatus(); }catch(e){ console.error(e); return; }
+  if(st.admin){ _adTab='data'; $("#adminModal").classList.remove('hidden'); renderAdmin(); loadAdminData(); }
+  else if(st.claimable){ $("#adminModal").classList.remove('hidden'); renderAdminClaim(); }
+  // 其他人：什麼都不顯示
+}
+function closeAdmin(){ $("#adminModal").classList.add('hidden'); }
+function refreshAdminRow(){   // 管理者的個人設定才顯示「管理後台」
+  const a=$("#pmAdmin"); if(!a || IS_DEMO || !CLOUD || !ACCESS_TOKEN) return;
+  Store.adminStatus().then(s=>a.classList.toggle('hidden', !s.admin)).catch(()=>{});
+}
+function renderAdminClaim(){
+  $("#adSub").textContent='首次啟用';
+  $("#adTabs").innerHTML='';
+  $("#adBody").innerHTML=`<div class="faint" style="margin-bottom:10px;line-height:1.7;">輸入啟用碼，把這個 LINE 帳號設為管理者。啟用碼只能用一次、會過期。</div>
+    <input id="adCode" placeholder="啟用碼" autocomplete="off" style="margin-bottom:10px;"><button class="btn block" onclick="claimAdmin()">啟用</button>`;
+}
+async function claimAdmin(){
+  const code=($("#adCode").value||'').trim(); if(!code) return;
+  try{ await Store.adminClaim(code); toast('已啟用管理後台'); _adTab='data'; renderAdmin(); loadAdminData(); }
+  catch(e){ toast(adErr(e)); }
+}
+async function loadAdminData(){
+  try{ const r=await Promise.all([Store.adminCall('g_admin_overview'), Store.adminCall('g_admin_reports')]); _adData=r[0]; _adReports=r[1]; }
+  catch(e){ console.error(e); toast(adErr(e)); return; }
+  renderAdmin();
+}
+async function setAdTab(t){
+  _adTab=t; renderAdmin();
+  try{
+    if(t==='msg' && !_adUsers){ _adUsers=await Store.adminCall('g_admin_users'); renderAdmin(); }
+    if(t==='log'){ _adLog=await Store.adminCall('g_admin_log'); renderAdmin(); }
+  }catch(e){ console.error(e); toast(adErr(e)); }
+}
+function renderAdmin(){
+  $("#adSub").textContent='僅管理者可見';
+  $("#adTabs").innerHTML=[['data','數據'],['msg','發訊息'],['log','紀錄']].map(t=>`<button class="${_adTab===t[0]?'on':''}" onclick="setAdTab('${t[0]}')">${t[1]}</button>`).join('');
+  const b=$("#adBody"), loading='<div class="faint" style="padding:14px 2px;">載入中…</div>';
+  if(_adTab==='data') b.innerHTML = _adData ? renderAdminData() : loading;
+  else if(_adTab==='msg') b.innerHTML = renderAdminMsg();
+  else b.innerHTML = _adLog ? renderAdminLog() : loading;
+}
+function fmtBytes(n){ n=Number(n)||0; if(n>=1073741824) return (n/1073741824).toFixed(2)+' GB'; if(n>=1048576) return (n/1048576).toFixed(1)+' MB'; return Math.round(n/1024)+' KB'; }
+const adTile=(label,val)=>`<div class="ad-tile"><b class="num">${val}</b><span>${label}</span></div>`;
+function adBars(series, title){   // 近 30 天單一序列長條：標題命名、直接標最大值與起訖日
+  if(!series || !series.length) return '';
+  const W=300, H=58, bw=W/series.length, max=Math.max(1,...series.map(x=>x.n));
+  const bars=series.map((x,i)=>{ const h=x.n ? Math.max(x.n/max*H,3) : 1.5;
+    return `<rect x="${(i*bw+1).toFixed(1)}" y="${(H-h).toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="var(--accent)" opacity="${x.n?1:.25}"><title>${esc(x.d)}：${x.n}</title></rect>`; }).join('');
+  return `<div class="ad-h">${title}<span class="faint">（最高 ${max}）</span></div>
+    <svg class="ad-bars" viewBox="0 0 ${W} ${H+13}" role="img" aria-label="${esc(title)}">${bars}
+    <text x="0" y="${H+11}" class="ad-ax">${esc(series[0].d.slice(5))}</text><text x="${W}" y="${H+11}" text-anchor="end" class="ad-ax">${esc(series[series.length-1].d.slice(5))}</text></svg>`;
+}
+function adRow(label, val, pct, note){
+  return `<div class="st-row"><div class="st-mid"><div class="st-top"><span>${label}</span><span class="num">${val}<span class="st-pct">${Math.round(pct)}%</span></span></div>
+    <div class="st-bar"><i style="width:${Math.max(Math.min(pct,100),2)}%;background:var(--accent)"></i></div></div></div>${note?`<div class="ad-note" style="margin:-2px 0 4px;">${note}</div>`:''}`;
+}
+function renderAdminData(){
+  const d=_adData, u=d.users, g=d.gatherings, tot=Math.max(g.total,1);
+  const buckets=d.storage.buckets||[], bsum=buckets.reduce((s,x)=>s+Number(x.bytes),0)||1;
+  const rep=(_adReports||[]);
+  return `<div class="ad-h" style="margin-top:2px;">使用者</div>
+    <div class="ad-grid">${adTile('累計',u.total)}${adTile('今天活躍',u.today)}${adTile('近 7 天活躍',u.d7)}${adTile('近 30 天活躍',u.d30)}${adTile('近 7 天新增',u.new7)}${adTile('7 天內回訪',u.returning7)}</div>
+    ${adBars(d.dau,'每日活躍人數（近 30 天）')}${adBars(d.newu,'每日新增人數（近 30 天）')}
+    <div class="ad-h">帳本漏斗（共 ${g.total} 本・${g.items} 筆帳目）</div>
+    ${adRow('有朋友（2 人以上）', g.withFriends, g.withFriends/tot*100)}
+    ${adRow('有記帳', g.withItems, g.withItems/tot*100)}
+    ${adRow('朋友與記帳都有', g.both, g.both/tot*100)}
+    ${adRow('已結清', g.settled, g.settled/tot*100)}
+    <div class="ad-note">空帳本 ${g.empty} 本（其中單人且空 ${g.soloEmpty} 本）・近 30 天新建 ${g.created30} 本</div>
+    <div class="ad-h">儲存空間</div>
+    ${buckets.map(x=>adRow(esc(x.id), fmtBytes(x.bytes), Number(x.bytes)/bsum*100, `${x.n} 個檔案`)).join('')}
+    <div class="ad-note">上面是各 bucket 占總儲存的比例；資料庫 ${fmtBytes(d.storage.db)}。這個 Supabase 專案也放其他系統的檔案，方案額度請以 Supabase 後台為準。</div>
+    <div class="ad-h">檢舉（共 ${d.reports.total} 筆）</div>
+    ${rep.length ? rep.map(r=>`<div class="ad-log"><div class="faint">${esc(r.at)}・帳本「${esc(r.title||'（已刪除）')}」</div><div>${esc(r.reason||'（未填原因）')}</div></div>`).join('') : '<div class="faint">目前沒有檢舉。</div>'}`;
+}
+function setAdMode(m){ _adMode=m; renderAdmin(); }
+function toggleAdUser(ref){ if(_adSel.has(ref)) _adSel.delete(ref); else _adSel.add(ref); const c=$("#adSelCount"); if(c) c.textContent=`已選 ${_adSel.size} 位`; }
+const adEmojiRe=/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+function adCountText(){ return `${_adText.length} / 1000${adEmojiRe.test(_adText)?'　含 emoji（品牌規範：訊息不放 emoji）':''}`; }
+function adTextInput(el){ _adText=el.value; const c=$("#adCount"); if(c) c.textContent=adCountText(); }
+function adTemplate(){
+  const c=CHANGELOG[0], link=`https://liff.line.me/${LIFF_ID}?go=list`;
+  _adText = `「欸，算一下！」更新了\n` + c.items.map(i=>`・${i}`).join('\n') + `\n點開看看：${link}`;
+  renderAdmin();
+}
+async function adQuota(){
+  try{
+    const r=await Store.adminMsg({action:'quota'});
+    const lim = r.quota && r.quota.type==='limited' ? r.quota.value : '不限';
+    _adQuota = `本月已用 ${r.used && r.used.totalUsage!=null ? r.used.totalUsage : '?'} 則 / 上限 ${lim} 則`;
+  }catch(e){ _adQuota = adErr(e); }
+  renderAdmin();
+}
+function renderAdminMsg(){
+  const users=_adUsers||[];
+  return `<div class="st-seg" style="margin-bottom:8px;"><button class="${_adMode==='broadcast'?'on':''}" onclick="setAdMode('broadcast')">全部好友</button><button class="${_adMode==='multicast'?'on':''}" onclick="setAdMode('multicast')">指定使用者</button></div>
+    ${_adMode==='multicast'
+      ? `<div class="faint" style="margin-bottom:6px;">勾選對象（只顯示匿名編號；只有已加官方帳號的好友收得到）<span id="adSelCount"> 已選 ${_adSel.size} 位</span></div>
+         <div class="ad-users">${users.length ? users.map(x=>`<label class="ad-u"><input type="checkbox" ${_adSel.has(x.ref)?'checked':''} onchange="toggleAdUser('${esc(x.ref)}')"><span>#${x.no}</span><span class="faint">加入 ${esc(x.joined)}・最近 ${esc(x.last||'—')}・活躍 ${x.days} 天・帳本 ${x.owned}</span></label>`).join('') : '<div class="faint" style="padding:8px 0;">載入中…</div>'}</div>`
+      : `<div class="faint" style="margin-bottom:8px;">會發給官方帳號的所有好友，並消耗每月訊息則數。</div>`}
+    <div class="row" style="margin:6px 0;"><button class="btn ghost" onclick="adTemplate()">帶入最新更新</button><button class="btn ghost" onclick="adQuota()">查剩餘則數</button></div>
+    ${_adQuota?`<div class="faint" style="margin-bottom:6px;">${esc(_adQuota)}</div>`:''}
+    <textarea id="adText" class="ad-text" rows="7" maxlength="1000" placeholder="輸入要發送的訊息" oninput="adTextInput(this)">${esc(_adText)}</textarea>
+    <div class="faint" id="adCount" style="margin:4px 2px 8px;">${adCountText()}</div>
+    <button class="btn block" onclick="adminSend()">預覽並發送</button>`;
+}
+async function adminSend(){
+  const text=(_adText||'').trim();
+  if(!text){ toast('先輸入訊息'); return; }
+  const refs = _adMode==='multicast' ? Array.from(_adSel) : [];
+  if(_adMode==='multicast' && !refs.length){ toast('先勾選對象'); return; }
+  const target = _adMode==='broadcast' ? '全部好友' : `${refs.length} 位指定使用者`;
+  if(!await uiConfirm(`將發送給「${target}」，內容如下：\n\n${text}\n\n發出後無法收回，確定發送？`, {danger:true, ok:'確定發送'})) return;
+  try{
+    await Store.adminMsg({action:'send', mode:_adMode, refs, text, confirm:true});
+    toast('已發送'); _adText=''; _adSel=new Set(); _adLog=null; renderAdmin();
+  }catch(e){ console.error(e); toast(adErr(e)); }
+}
+function renderAdminLog(){
+  const rows=_adLog||[];
+  return rows.length ? rows.map(r=>`<div class="ad-log"><div class="faint">${esc(r.at)}・${r.mode==='broadcast'?'全部好友':`指定 ${r.recipients||0} 位`}・${r.status==='sent'?'已送出':'失敗'}</div><div>${esc(r.preview||'')}</div></div>`).join('') : '<div class="faint" style="padding:12px 2px;">還沒有發送紀錄。</div>';
 }
 
 /* 成員頭像名冊（帳本內臨場感）+ 點頭像看 profile */

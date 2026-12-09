@@ -19,3 +19,7 @@
 - `?go=new`（選單「開始分帳」）與 App 內所有「新增帳本」入口都經 `newGathering()`：**先 `uiPrompt` 確認＋命名，取消就不建立**（避免誤觸多一本空白帳本）。boot 對 `go=new` 先 `await renderList()` 再詢問，取消時停在列表。
 - 從選單點進來（有 `go`）會設 `aa_hide_pin`：已會用官方帳號當入口的人不再看「置頂」提示。
 - 首頁「置頂提示卡」`pinTipHTML()`：在 LINE 內、起步三步卡不顯示時出現，可關（`aa_hide_pin`）；`refreshPinTip()` 用 `liff.getFriendship()`（需 Login channel 綁官方帳號，拿不到就維持原樣）已加好友則拿掉「加入」鈕。
+
+## 通知發送（管理後台，2026-12-09）
+- 大更新（版本號中間數字變動）才通知、小更新累積；每月約 1 次、3 行內、無 emoji、附 `?go=list` 連結。後台「發訊息」分頁可「帶入最新更新」自動從 CHANGELOG[0] 組文案。
+- 發送走 Edge Function `admin-message`（見 03-backend）。只有已加官方帳號好友收得到；免費方案有每月則數上限，後台可查剩餘。

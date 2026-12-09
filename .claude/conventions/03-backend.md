@@ -47,3 +47,11 @@ helper：`line_uid / _is_member / _is_elder / _elder_rank / _touch_user / _rate_
 - CLI 在 `~/.local/bin/`（`supabase` + `supabase-go` 兩支都要）、已 login + link。
 - **早期手動部署的 SQL 已歸檔到 `supabase/_legacy/`**（schema*.sql + 舊 migration_*.sql），不被 CLI 追蹤、只當歷史/地基參考；同名函式以最新一次 `create or replace`（多在 migrations/）為準。詳見 `supabase/_legacy/README.md`。
 - **新增欄位/參數用 `default null`、向後相容**（舊前端少帶參數仍可解析）。
+
+## 管理後台（2026-12-09）
+- **入口**：App 內隱藏——長按首頁頁尾版本號 0.9 秒（`adminPress`），管理者的個人設定另有「管理後台」列（`refreshAdminRow`）。一般點版本號仍是「公告與更新」。
+- **身分**：`admin_uids` 白名單（LINE userId）。所有 `g_admin_*`（status/claim/overview/users/reports/log）先 `line_uid` 驗身分再 `_is_admin`；邏輯在無驗證的內部函式 `_admin_*`（已 revoke、可直接用 SQL 測）。
+- **首位管理者認領**：`admin_bootstrap` 只存啟用碼 sha256（限時、用完即刪）；`g_admin_claim` 有流量限制、advisory lock、已有管理者就拒絕。啟用碼由 AI 用 SQL 產生（只存雜湊）、明碼只告訴 Wayne 一次。
+- **隱私**：只回彙總與匿名 ref（uid 的 sha256 前 16 碼，`_admin_ref`），不回 uid／名字／頭像。
+- **發訊息**：Edge Function `admin-message`（`verify_jwt=false`，自己驗 LINE token＋白名單）。官方帳號 token 只在環境變數 `LINE_CHANNEL_TOKEN`；action `quota`/`send`（broadcast／multicast≤100、dryRun、`confirm:true`、24 小時最多 5 次、`X-Line-Retry-Key`）；每次寫 `broadcast_log`。
+- **部署注意**：這台機器 Supabase CLI 會被系統直接殺掉（exit 137，連 `--version` 都起不來）→ 改用 Supabase MCP（`apply_migration`＋`deploy_edge_function`）。`apply_migration` 會用自己的時間戳當版本，套完要 `update supabase_migrations.schema_migrations set version=<repo 檔名版本>` 對齊，否則日後 `db push` 會重跑。
