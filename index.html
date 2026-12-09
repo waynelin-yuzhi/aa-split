@@ -382,6 +382,16 @@
   .ob-n{width:20px; height:20px; border-radius:50%; border:1.5px solid var(--line); color:var(--muted); font-size:11.5px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;}
   .ob-n.done{background:var(--accent); border-color:var(--accent); color:var(--on-accent,#0f1115);}
   .ob-go{margin-left:auto; font-size:12.5px; color:var(--accent); font-weight:600;}
+  .ef-card{background:var(--accent-soft); border:1px solid var(--accent-bd); border-radius:14px; padding:12px 13px;}
+  .ef-title{font-size:13.5px; font-weight:700; margin-bottom:6px;}
+  .ef-step{display:flex; align-items:center; gap:10px; padding:8px 0;}
+  .ef-step + .ef-step{border-top:1px solid var(--accent-bd);}
+  .ef-txt{flex:1; min-width:0; display:flex; flex-direction:column; gap:1px;}
+  .ef-txt b{font-size:14px;}
+  .ef-txt span{font-size:12px; color:var(--muted);}
+  .ef-acts{display:flex; gap:6px; flex:0 0 auto;}
+  .ef-btn{background:var(--accent); color:var(--on-accent,#0f1115); border:0; border-radius:9px; padding:7px 11px; font-size:12.5px; font-weight:700; cursor:pointer; white-space:nowrap;}
+  .ef-btn.ghost{background:transparent; color:var(--accent); border:1px solid var(--accent-bd);}
   .sortbtn{background:transparent; border:0; color:var(--accent); font-size:12px; font-weight:650; cursor:pointer; padding:0 2px;}
   /* 支出統計 */
   .st-rowline{display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;}
@@ -1801,7 +1811,7 @@ function renderEdit(isNew){
     <div class="card">
       <div class="sect-title" style="display:flex; align-items:center; justify-content:space-between;">帳目（${items.length} 筆）${items.length>1?`<button class="sortbtn" onclick="toggleItemSort()">${itemSortDesc()?'新 → 舊':'舊 → 新'} ⇅</button>`:''}</div>
       <div id="itemList">
-        ${items.length===0 ? '<div class="faint" style="padding:8px 2px;">還沒有帳目——點右下角的 ＋ 新增一筆</div>' :
+        ${items.length===0 ? firstStepsHTML(m.length) :
           itemListHTML(items)}
       </div>
       ${adjs.length ? `<hr class="sep">${adjs.map(a=>adjRowHTML(a, sub)).join("")}` : ''}
@@ -1933,6 +1943,24 @@ function fmtDateHeader(key){
   return `${mo}/${da}（週${wd}）`;
 }
 // 帳目清單：依時間排序；偵測到跨多天就自動依日期分組（每組標頭含當日小計），同一天則平鋪
+// 空帳本引導：新帳本只有自己、沒有帳目時，明確告訴下一步（資料：新用戶建完帳本常卡在這就離開）
+function firstStepsHTML(memberCount){
+  const hasFriends = memberCount > 1;
+  const canInvite = CLOUD && current && current.shareToken;
+  return `<div class="ef-card">
+    <div class="ef-title">這本帳本還是空的，兩步開始</div>
+    <div class="ef-step">
+      ${hasFriends ? OB_CHECK : '<span class="ob-n">1</span>'}
+      <div class="ef-txt"><b>${hasFriends ? '朋友已加入' : '把朋友加進來'}</b><span>${hasFriends ? `目前 ${memberCount} 人` : '傳邀請連結到群組，或直接輸入名字'}</span></div>
+      ${hasFriends ? '' : `<div class="ef-acts">${canInvite ? `<button class="ef-btn" onclick="shareInvite()">邀請朋友</button>` : ''}<button class="ef-btn ghost" onclick="openMembers()">輸入名字</button></div>`}
+    </div>
+    <div class="ef-step">
+      <span class="ob-n">2</span>
+      <div class="ef-txt"><b>記第一筆消費</b><span>誰先付、分給誰，幾秒就好</span></div>
+      <div class="ef-acts"><button class="ef-btn" onclick="fabAdd()">＋ 記第一筆</button></div>
+    </div>
+  </div>`;
+}
 function itemSortDesc(){ try{ return localStorage.getItem('aa_item_sort')==='desc'; }catch(e){ return false; } }
 function toggleItemSort(){ try{ localStorage.setItem('aa_item_sort', itemSortDesc()?'asc':'desc'); }catch(e){} renderEdit(false); }
 function itemListHTML(items){
@@ -3076,8 +3104,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.7.1';
+const APP_VERSION = 'v1.8.0';
 const CHANGELOG = [
+  { v:'v1.8.0', d:'2026/12/09', items:[
+    '新帳本空狀態改版：明確兩步引導（邀朋友／輸入名字 → 記第一筆）' ]},
   { v:'v1.7.1', d:'2026/09/15', items:[
     '新增波蘭幣、捷克幣' ]},
   { v:'v1.7.0', d:'2026/07/06', items:[
