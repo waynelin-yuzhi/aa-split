@@ -23,3 +23,10 @@
 ## 通知發送（管理後台，2026-12-09）
 - 大更新（版本號中間數字變動）才通知、小更新累積；每月約 1 次、3 行內、無 emoji、附 `?go=list` 連結。後台「發訊息」分頁可「帶入最新更新」自動從 CHANGELOG[0] 組文案。
 - 發送走 Edge Function `admin-message`（見 03-backend）。只有已加官方帳號好友收得到；免費方案有每月則數上限，後台可查剩餘。
+
+## 官方帳號閘門（v1.11.0，2026-12-09，Wayne 選「B 中」）
+- 規則：**接受邀請／認領名字／建立帳本（含再開一局）前**，沒加官方帳號就先擋一張「先加入官方帳號」卡；既有帳本的瀏覽與編輯**不擋**。不整個 App 硬鎖（朋友點卡片進來會流失）。
+- 理由（對使用者講的話）：官方帳號＝永久入口（底部圖文選單）。沒加好友的人只有「朋友傳來的卡片／連結」一個入口，卡片被推上去就找不到。
+- 實作：`ensureOaFriend(reason)`＋`#oaGate`；`liff.getFriendship()`；加完回來每 2.5 秒輪詢自動放行；「先不要」＝取消該動作。**查不到（回 null）一律放行**——前提是 LIFF 所屬 Login channel 已綁官方帳號，沒綁會整個閘門失效（只 console.warn）。
+- 設定前提（LINE Developers Console）：Login channel 的「Linked LINE Official Account」選官方帳號；LIFF app 的「加好友選項」可選 On (Aggressive)（第一次授權多一個加好友畫面，可略過）。
+- 驗證限制：只能在 LINE 內用「未加好友」的帳號真機測（可用已封鎖官方帳號的帳號）；localhost 只能用假的 getFriendship 測邏輯。

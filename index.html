@@ -660,6 +660,20 @@
   </div>
 </div>
 
+<div id="oaGate" class="modal hidden" style="z-index:95;">
+  <div class="modal-card" style="text-align:center;">
+    <div class="pm-name" style="margin-bottom:8px;">先加入官方帳號</div>
+    <div class="muted" id="oaGateTxt" style="line-height:1.7;"></div>
+    <div class="faint" id="oaGateHint" style="margin-top:10px; min-height:18px;"></div>
+    <div class="spacer"></div>
+    <button class="btn block" onclick="addOfficialLine()">加入官方帳號</button>
+    <div class="spacer"></div>
+    <button class="btn ghost block" onclick="oaGateRecheck(true)">我已加入，繼續</button>
+    <div class="spacer"></div>
+    <button class="btn ghost block" onclick="oaGateCancel()">先不要</button>
+  </div>
+</div>
+
 <div id="statsModal" class="modal hidden" style="z-index:80;">
   <div class="modal-card">
     <div class="modal-head"><div><div class="pm-name">支出統計</div><div class="faint" id="stSub"></div></div></div>
@@ -1610,6 +1624,7 @@ function enableListDrag(){
 }
 
 async function newGathering(){
+  if(!(await ensureOaFriend('建立帳本'))) return;
   // 建立前先確認＋命名：誤觸（含圖文選單、＋鈕）按取消就不會多一本空白帳本
   const name = await uiPrompt('新增一本帳本？幫它取個名字（可先留空）', '');
   if(name===null) return;
@@ -1641,6 +1656,7 @@ function reopenForEdit(){ _locked = false; if(current && current.status==='settl
 async function regatherSame(){   // 再開一局：帶同一群成員（含 LINE 綁定/頭像/收款資訊）開新帳本
   if(IS_DEMO) return toast('範例帳本：僅供瀏覽教學');
   const src = current; if(!src) return;
+  if(!(await ensureOaFriend('建立帳本'))) return;
   const name = await uiPrompt('幫新帳本取個名字', `${(src.title||'').trim()||'新帳本'}・續`);
   if(name===null) return;
   toast('建立中…');
@@ -3379,6 +3395,7 @@ function showJoinPrompt(g, token){
 }
 async function acceptJoin(){
   if(!_invite) return;
+  if(!(await ensureOaFriend('加入這本帳本'))) return;
   $("#main").innerHTML = loadingHTML("加入中…");
   try{ current = _invite.slug ? await Store.joinBySlug(_invite.slug) : await Store.join(_invite.id, _invite.token); }
   catch(e){ console.error(e); toast("加入失敗"); return renderList(); }
@@ -3386,6 +3403,7 @@ async function acceptJoin(){
 }
 async function claimMember(memberId){
   if(!_invite || !_invite.slug) return;
+  if(!(await ensureOaFriend('加入這本帳本'))) return;
   $("#main").innerHTML = loadingHTML("認領中…");
   try{ current = await Store.claimBySlug(_invite.slug, memberId); }
   catch(e){
@@ -3421,6 +3439,43 @@ function openLineLink(url){
   location.href = url;
 }
 function addOfficialLine(){ openLineLink('https://line.me/R/ti/p/%40108yglrx'); }
+
+/* 官方帳號閘門：接受邀請／建立帳本前，沒加官方帳號就先請他加入（既有帳本的瀏覽與編輯不受影響）。
+   getFriendship 需 LIFF 所屬 Login channel 綁定官方帳號；查不到（回 null）一律放行，避免設定問題把所有人鎖在外面 */
+let _oaFriend = null, _oaGate = null, _oaTimer = null;
+async function checkOaFriend(){
+  if(IS_DEMO) return true;
+  try{
+    if(!(liffReady && liff.getFriendship)) return null;
+    const f = await liff.getFriendship();
+    _oaFriend = !!(f && f.friendFlag);
+    return _oaFriend;
+  }catch(e){ console.warn('getFriendship', e); return null; }
+}
+async function ensureOaFriend(reason){   // true＝可繼續；false＝使用者選擇先不要
+  if(_oaFriend === true) return true;
+  if((await checkOaFriend()) !== false) return true;
+  return new Promise(resolve=>{
+    _oaGate = { resolve };
+    $("#oaGateTxt").textContent = `要${reason}，請先加入官方帳號。加入後，之後從聊天室下方選單一鍵就能進來，不怕找不到入口。`;
+    $("#oaGateHint").textContent = '';
+    $("#oaGate").classList.remove('hidden');
+    _oaTimer = setInterval(()=>oaGateRecheck(false), 2500);   // 加完回來自動放行
+  });
+}
+function oaGateClose(ok){
+  clearInterval(_oaTimer); _oaTimer = null;
+  $("#oaGate").classList.add('hidden');
+  const g = _oaGate; _oaGate = null; if(g) g.resolve(ok);
+}
+async function oaGateRecheck(manual){
+  if(!_oaGate) return;
+  const f = await checkOaFriend();
+  if(!_oaGate) return;
+  if(f === true || (manual && f === null)) return oaGateClose(true);
+  if(manual) $("#oaGateHint").textContent = '還沒偵測到加入。請按上面的「加入官方帳號」，在 LINE 裡按「加入」，再回來。';
+}
+function oaGateCancel(){ oaGateClose(false); }
 function reportBug(){   // 開官方帳號聊天、預填版本與範本（回報走 LINE：能貼截圖、能雙向追問）
   const txt = `🐞 問題回報（${APP_VERSION}）\n我遇到的狀況：\n`;
   openLineLink('https://line.me/R/oaMessage/%40108yglrx/?' + encodeURIComponent(txt));
@@ -3428,8 +3483,10 @@ function reportBug(){   // 開官方帳號聊天、預填版本與範本（回�
 const ANNOUNCEMENTS = [
   { d:'2026/06/23', t:'官方帳號上線', b:'加入官方帳號：底部選單快速開分帳、接收重要公告；遇到問題直接在聊天裡回報（可貼截圖）。' },
 ];
-const APP_VERSION = 'v1.10.2';
+const APP_VERSION = 'v1.11.0';
 const CHANGELOG = [
+  { v:'v1.11.0', d:'2026/12/09', items:[
+    '加入朋友的帳本、建立新帳本前，會先請你加入官方帳號；加入後從聊天室下方選單一鍵就能進來，不怕找不到入口' ]},
   { v:'v1.10.2', d:'2026/12/09', items:[
     '「公告與更新」改成固定視窗：更新列表在中間上下滑動，下方按鈕不用再滑到最底才看到' ]},
   { v:'v1.10.1', d:'2026/12/09', items:[
