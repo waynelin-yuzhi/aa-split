@@ -1,6 +1,6 @@
 // 管理後台發 LINE 訊息：驗 LINE token → 查管理者白名單（service role）→ 才呼叫 LINE Messaging API。
 // 官方帳號 channel access token 只放在環境變數 LINE_CHANNEL_TOKEN（supabase secrets set），不進 repo／DB。
-// action: quota（查本月則數）｜send（broadcast 全部好友／multicast 指定使用者；dryRun 只預演）
+// action: quota（查本月則數）｜reach（官方帳號好友數＋App 使用者誰已加好友，唯讀）｜send（broadcast 全部好友／multicast 指定使用者；dryRun 只預演）
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const cors = {
@@ -51,6 +51,41 @@ Deno.serve(async (req) => {
         fetch(`${LINE}/message/quota/consumption`, { headers: H }).then((x) => x.json()),
       ]);
       return json({ quota: q, used: c });
+    }
+
+    if (action === "reach") {
+      // 官方帳號好友總數（Insight；LINE 以日本時間算日，取昨天，資料可能尚未產生 → null）
+      let followers: number | null = null;
+      let insightStatus = "";
+      try {
+        const jst = new Date(Date.now() + 9 * 3600 * 1000 - 24 * 3600 * 1000);
+        const ymd = jst.toISOString().slice(0, 10).replace(/-/g, "");
+        const ij = await fetch(`${LINE}/insight/followers?date=${ymd}`, { headers: H }).then((x) => x.json());
+        insightStatus = ij?.status ?? "";
+        if (ij?.status === "ready" && typeof ij.followers === "number") followers = ij.followers;
+      } catch { /* 查不到就留 null */ }
+
+      // App 使用者誰已加好友：profile 回 200＝好友且未封鎖、404＝不是。只回匿名 ref 的布林，不回 uid
+      const { data: users } = await admin.from("app_users").select("uid").limit(300);
+      const list = users ?? [];
+      const byRef: Record<string, boolean> = {};
+      let unknown = 0, i = 0;
+      await Promise.all(Array.from({ length: 8 }, async () => {
+        while (i < list.length) {
+          const u = list[i++];
+          try {
+            const pr = await fetch(`${LINE}/profile/${u.uid}`, { headers: H });
+            await pr.arrayBuffer();
+            if (pr.status === 200) byRef[await sha16(u.uid)] = true;
+            else if (pr.status === 404) byRef[await sha16(u.uid)] = false;
+            else unknown++;
+          } catch { unknown++; }
+        }
+      }));
+      return json({
+        followers, insightStatus, appUsers: list.length,
+        friends: Object.values(byRef).filter(Boolean).length, unknown, byRef,
+      });
     }
 
     if (action === "send") {
