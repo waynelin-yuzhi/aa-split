@@ -1873,7 +1873,7 @@ function renderAdminClaim(){
     <input id="adCode" placeholder="啟用碼" autocomplete="off" style="margin-bottom:10px;"><button class="btn block" onclick="claimAdmin()">啟用</button>`;
 }
 async function claimAdmin(){
-  const code=($("#adCode").value||'').trim(); if(!code) return;
+  const code=($("#adCode").value||'').toUpperCase().replace(/[\s-]/g,''); if(!code) return;   // 忽略大小寫與空白／連字號
   try{ await Store.adminClaim(code); toast('已啟用管理後台'); _adTab='data'; renderAdmin(); loadAdminData(); }
   catch(e){ toast(adErr(e)); }
 }
