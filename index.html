@@ -1850,7 +1850,7 @@ function adErr(e){
   if(m.includes('forbidden')) return '沒有權限';
   if(m.includes('LINE_CHANNEL_TOKEN')) return '尚未設定官方帳號 token（見後台說明）';
   if(m.includes('rate limited')) return '嘗試次數過多，請稍後再試';
-  if(m.includes('invalid code')) return '啟用碼不正確或已過期';
+  if(m.includes('invalid code')) return '啟用碼不正確（或超過有效期限），請再核對一次';
   if(m.includes('already set up')) return '已經有管理者了';
   return m || '失敗，請再試一次';
 }
